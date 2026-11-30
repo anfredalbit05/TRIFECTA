@@ -180,6 +180,8 @@
             <div class="tf-side-group">
                 <div class="tf-side-label">Workspace</div>
 
+
+
                 <a href="{{ route('dashboard') }}"
                    class="tf-side-link {{ request()->routeIs('dashboard') ? 'is-active' : '' }}">
                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"
@@ -188,6 +190,7 @@
                     </svg>
                     <span>Command Center</span>
                 </a>
+                @if(auth()->user()->RoleID != 9)
 
                 <a href="{{ route('genealogy-tree') }}"
                    class="tf-side-link {{ request()->routeIs('genealogy-tree') ? 'is-active' : '' }}">
@@ -202,6 +205,7 @@
                     </svg>
                     <span>Genealogy Network</span>
                 </a>
+                  @endif
             </div>
 
 
@@ -224,6 +228,8 @@
                             </span>
                         @endif --}}
                     </a>
+
+                     @if(auth()->user()->RoleID != 9)
 
                     <a href="{{ route('transaction-list') }}"
                        class="tf-side-link {{ request()->routeIs('transaction-list') ? 'is-active' : '' }}">
@@ -257,6 +263,7 @@
                         </svg>
                         <span>Operations Desk</span>
                     </a>
+                    @endif
                 </div>
             @endif
 

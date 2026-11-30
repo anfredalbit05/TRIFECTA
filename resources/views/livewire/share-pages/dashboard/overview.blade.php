@@ -1,5 +1,6 @@
 <div class="dashboard-grid">
 
+    @if(auth()->user()->RoleID != 9)
     <!-- =========================
          RIGHT COLUMN / WALLET
     ========================== -->
@@ -233,6 +234,7 @@
         </aside>
     </div>
 
+    @endif
 
     <!-- =========================
          LEFT COLUMN / NEWS FEED
