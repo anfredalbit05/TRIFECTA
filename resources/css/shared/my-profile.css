@@ -55,8 +55,21 @@
     .my-profile-tabs-links a.active{background:transparent!important;color:var(--color-primary)!important;}
     .my-profile-tabs-links a.active::after{background:var(--color-gold);}
 
-    .my-profile-tab-icon{width:18px!important;height:18px!important;flex:0 0 18px!important;font-size:15px!important;}
-    .my-profile-tabs-activation{display:none!important;}
+    .my-profile-tab-icon{
+        width:18px!important;
+        height:18px!important;
+        flex:0 0 18px!important;
+        font-size:15px!important;
+    }
+
+    .ws-head-side{
+        display:flex!important;
+        align-items:center!important;
+    }
+
+    .my-profile-tabs-activation{
+        display:flex!important;
+    }
 
     /* CONTENT BELOW FIXED TABS */
 
