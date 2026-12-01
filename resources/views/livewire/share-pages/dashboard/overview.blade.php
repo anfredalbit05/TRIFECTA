@@ -1,10 +1,10 @@
-<div class="dashboard-grid">
+<div class="dashboard-grid {{ (int) auth()->user()->RoleID === 9 ? 'dashboard-grid--feed-only' : '' }}">
 
     @if(auth()->user()->RoleID != 9)
     <!-- =========================
          RIGHT COLUMN / WALLET
     ========================== -->
-    <div class="dashboard-sidebar order-1 lg:order-2">
+    <div class="dashboard-sidebar">
 
         <!-- REFRESH BUTTON HEADER -->
         <div class="flex items-center justify-between bg-white p-4 rounded-xl shadow-sm border border-gray-100">
@@ -174,7 +174,7 @@
     <!-- =========================
          LEFT COLUMN / NEWS FEED
     ========================== -->
-    <div class="feed-column order-2 lg:order-1">
+    <div class="feed-column">
 
         <!-- NEWS ITEMS -->
         @forelse ($newsUpdates as $news)

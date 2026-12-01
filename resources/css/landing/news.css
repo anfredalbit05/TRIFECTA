@@ -7,6 +7,73 @@
    gold rule accents, white cards with a gold cap.
 ===================================================== */
 
+/* =====================================================
+   FIX: ANNOUNCEMENT TEXT CUTTING
+===================================================== */
+
+.news-category-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    overflow: visible;
+}
+
+.news-category-link {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+
+    width: auto;
+    min-width: max-content;
+    max-width: 100%;
+
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
+    overflow: visible;
+
+    padding: 9px 16px;
+    line-height: 1.4;
+}
+/* =====================================================
+   FULL ANNOUNCEMENT CONTENT
+===================================================== */
+
+.news-full-content {
+    width: 100%;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    line-height: 1.75;
+}
+
+/* Lead article */
+.news-editorial-lead-body {
+    min-width: 0;
+    height: auto;
+}
+
+.news-editorial-lead {
+    height: auto;
+    min-height: 0;
+}
+
+/* Featured announcement */
+.news-lead-content {
+    max-height: none;
+}
+
+.news-lead-description {
+    max-width: 100%;
+    overflow: visible;
+    white-space: normal;
+}
+
 .news-page {
     background: #ffffff;
 }

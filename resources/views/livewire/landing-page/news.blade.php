@@ -37,9 +37,9 @@
                                 {{ $featuredPost->category ?? 'General' }} • {{ $featuredPost->created_at?->format('M d, Y') ?? '' }}
                             </span>
                             <h2 class="news-lead-title">{{ $featuredPost->title }}</h2>
-                            <p class="news-lead-description">
-                                {{ Str::limit(strip_tags($featuredPost->details), 145) }}
-                            </p>
+                            <div class="news-lead-description news-full-content">
+                                {!! nl2br(e($featuredPost->details)) !!}
+                            </div>
                             <a href="#news-{{ $featuredPost->ID }}" class="news-lead-link">
                                 Explore Story <span>↗</span>
                             </a>
@@ -112,7 +112,9 @@
                             <div class="news-editorial-lead-body">
                                 <span class="news-article-date">{{ $article->created_at?->format('F d, Y') ?? '' }}</span>
                                 <h3 class="news-editorial-lead-title">{{ $article->title }}</h3>
-                                <p class="news-editorial-excerpt">{{ Str::limit(strip_tags($article->details), 200) }}</p>
+                                <div class="news-editorial-excerpt news-full-content">
+                                    {!! nl2br(e($article->details)) !!}
+                                </div>
                                 <div class="news-article-bottom">
                                     <span>{{ $article->created_at?->diffForHumans() ?? '' }}</span>
                                     <a href="#news-{{ $article->ID }}">Read Article <span>↗</span></a>
