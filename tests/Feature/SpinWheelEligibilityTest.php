@@ -27,89 +27,82 @@ class SpinWheelEligibilityTest extends TestCase
         parent::setUp();
 
         // The users.RoleID foreign key needs its targets in place.
-        DB::table('roles')->insert([
-            ['RoleID' => 1, 'rolename' => 'Super Administrator', 'created_at' => now(), 'updated_at' => now()],
-            ['RoleID' => 4, 'rolename' => 'Member', 'created_at' => now(), 'updated_at' => now()],
-        ]);
+        $roleNames = [
+            1 => 'Super Administrator',
+            2 => 'CEO',
+            4 => 'Admin',
+            5 => 'Branch Manager - San Franz',
+            6 => 'Branch Manager - Digos',
+            7 => 'Branch Manager - Mati',
+            8 => 'TRIFECTA Member',
+        ];
+
+        foreach ($roleNames as $RoleID => $rolename) {
+            DB::table('roles')->insert([
+                'RoleID' => $RoleID,
+                'rolename' => $rolename,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
 
         $this->service = app(SpinWheelService::class);
     }
 
-    public function test_uplines_and_their_activated_downlines_share_the_wheel(): void
+    public function test_inviters_with_an_eligible_role_appear_on_the_wheel(): void
     {
-        // Upline U invited D (D was activated); D then invited E (E was activated).
-        $upline = $this->member('Uplineson', 'Uline', 'UP1');
-        $downline = $this->member('Downson', 'Dline', 'DN1', 'UP1');
-        $grand = $this->member('Grandson', 'Gline', 'GR1', 'DN1');
+        $upline = $this->member('Uplineson', 'Uline', 'UP1', RoleID: 8);
+        $first = $this->member('Downson', 'Dline', 'DN1', 'UP1', RoleID: 8);
+        $second = $this->member('Otherson', 'Oline', 'OT1', 'UP1', RoleID: 5);
 
-        $this->activate($downline, 'UP1'); // U earns 1 · D earns 1 (own activation)
-        $this->activate($grand, 'DN1');    // D earns 1 more · E earns 1
+        $this->activate($first, 'UP1');
+        $this->activate($second, 'UP1');
 
         $eligible = $this->eligible();
 
-        $this->assertSame(3, $eligible->count());
-        $this->assertSame(1, $eligible[$upline->UserID]['invites']);
-        // The activated downline qualifies through both routes: their own
-        // activation plus the activation they invited — merged into one entry.
-        $this->assertSame(2, $eligible[$downline->UserID]['invites']);
-        $this->assertSame(1, $eligible[$grand->UserID]['invites']);
+        $this->assertSame(1, $eligible->count());
+        $this->assertArrayHasKey($upline->UserID, $eligible);
+        $this->assertSame(2, $eligible[$upline->UserID]['invites']);
     }
 
-    public function test_self_referral_counts_the_member_once(): void
+    public function test_downlines_without_invites_of_their_own_never_appear(): void
     {
-        $member = $this->member('Selfson', 'Self', 'SE1');
+        $upline = $this->member('Uplineson', 'Uline', 'UP1', RoleID: 6);
+        $downline = $this->member('Downson', 'Dline', 'DN1', 'UP1', RoleID: 8);
 
-        // Uplines earn nothing from self-referrals, but the activated member
-        // themselves still gets their wheel spot.
+        $this->activate($downline, 'UP1');
+
+        $eligible = $this->eligible();
+
+        // The invited downline earns no spot — only the member who invited them does.
+        $this->assertSame(1, $eligible->count());
+        $this->assertArrayHasKey($upline->UserID, $eligible);
+        $this->assertArrayNotHasKey($downline->UserID, $eligible);
+    }
+
+    public function test_roles_outside_five_to_eight_never_appear(): void
+    {
+        $admin = $this->member('Adminson', 'Admin', 'AD1', RoleID: 4);
+        $downline = $this->member('Downson', 'Dline', 'DN1', 'AD1', RoleID: 8);
+
+        $this->activate($downline, 'AD1');
+
+        $this->assertSame(0, $this->eligible()->count());
+    }
+
+    public function test_self_referral_never_qualifies(): void
+    {
+        $member = $this->member('Selfson', 'Self', 'SE1', RoleID: 8);
+
         $this->activate($member, 'SE1');
 
-        $eligible = $this->service->eligibleMembers(
-            Carbon::parse(self::START),
-            Carbon::parse(self::END)
-        );
-
-        $this->assertSame(1, $eligible->count());
-        $this->assertSame($member->UserID, $eligible[0]['user']->UserID);
-        $this->assertSame(1, $eligible[0]['invites']);
-    }
-
-    public function test_staff_accounts_never_appear_on_the_wheel_when_members_only(): void
-    {
-        $upline = $this->member('Uplineson', 'Uline', 'UP1');
-        $staff = $this->member('Staffson', 'Staff', 'ST1', 'UP1', RoleID: 1);
-        $member = $this->member('Memberson', 'Member', 'MB1', 'ST1');
-
-        $this->activate($staff, 'UP1');  // Upline U earns a spot for activating staff
-        $this->activate($member, 'ST1'); // ...but staff never earn spots themselves
-
-        $eligible = $this->eligible();
-
-        $this->assertSame(2, $eligible->count());
-        $this->assertArrayHasKey($upline->UserID, $eligible);
-        $this->assertArrayHasKey($member->UserID, $eligible);
-        $this->assertArrayNotHasKey($staff->UserID, $eligible);
-    }
-
-    public function test_staff_downlines_join_the_wheel_when_members_only_is_off(): void
-    {
-        $staff = $this->member('Staffson', 'Staff', 'ST1');
-
-        $this->activate($staff, '');
-
-        $eligible = $this->service->eligibleMembers(
-            Carbon::parse(self::START),
-            Carbon::parse(self::END),
-            membersOnly: false
-        );
-
-        $this->assertSame(1, $eligible->count());
-        $this->assertSame($staff->UserID, $eligible[0]['user']->UserID);
+        $this->assertSame(0, $this->eligible()->count());
     }
 
     public function test_activations_outside_the_window_do_not_qualify(): void
     {
-        $upline = $this->member('Uplineson', 'Uline', 'UP1');
-        $downline = $this->member('Downson', 'Dline', 'DN1', 'UP1');
+        $upline = $this->member('Uplineson', 'Uline', 'UP1', RoleID: 7);
+        $downline = $this->member('Downson', 'Dline', 'DN1', 'UP1', RoleID: 8);
 
         // One day before the window opens (the window starts on the 19th).
         $this->activate($downline, 'UP1', at: '2026-08-18 23:59:59');
@@ -137,7 +130,7 @@ class SpinWheelEligibilityTest extends TestCase
         string $firstname,
         string $code,
         ?string $upline = null,
-        int $RoleID = 4
+        int $RoleID = 8
     ): User {
         return User::create([
             'username' => strtolower($firstname.'_'.$code),

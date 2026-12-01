@@ -251,52 +251,65 @@
                             @endif
                         </p>
                     @else
-                        <ul class="space-y-2">
-                            @foreach ($this->viewingWinners as $winner)
-                                <li class="flex items-start gap-3 rounded-xl border border-gray-100 bg-gray-50 px-3 py-2.5">
-                                    <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[10px] font-bold text-white">
-                                        {{ $winner->spin_order }}
-                                    </span>
-
-                                    <div class="min-w-0 flex-1">
-                                        <p class="truncate text-sm font-bold text-gray-800">
-                                            {{ trim(($winner->user->firstname ?? '').' '.($winner->user->lastname ?? '')) ?: ($winner->user->username ?? 'Unknown') }}
-                                            <span class="ml-1 text-[10px] font-medium text-gray-500">{{ $winner->user->referralCode }}</span>
-                                        </p>
-                                        <p class="truncate text-xs font-bold text-gray-800">
-                                            Agent:
-                                            <span class="font-italic text-[var(--color-accent)]">{{ $winner->upline_name ?: '—' }}</span>
-                                        </p>
-                                        <small class="italic text-gray-500">{{ $winner->user->address }}</small>
-
-                                        <p class="text-[11px] text-gray-500">
-                                            {{ $winner->prize_name }}
-                                            · <span class="font-semibold text-[var(--color-accent)]">₱{{ number_format($winner->prize_amount, 2) }}</span>
-                                            · {{ $winner->qualified_invites }} qualifying activation(s)
-                                            · drawn {{ $winner->created_at?->format('M j, Y g:i A') }}
-                                        </p>
-                                    </div>
-
-                                    <div class="shrink-0 text-right">
-                                        @if (($winner->ledger?->status ?? 'Pending') === 'Completed')
-                                            <span class="inline-flex items-center gap-1 rounded-full bg-[var(--color-gold-tint)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-gold-darker)]">
-                                                ✅ Claimed
-                                                @if ($winner->ledger?->updated_at)
-                                                    · {{ $winner->ledger->updated_at->format('M j, Y') }}
+                        <div class="overflow-x-auto rounded-xl border border-gray-100">
+                            <table class="w-full text-left text-[11px]">
+                                <thead class="bg-gray-50 text-[9px] font-bold uppercase tracking-wider text-gray-500">
+                                    <tr>
+                                        <th class="px-3 py-2">#</th>
+                                        <th class="px-3 py-2">Winner</th>
+                                        <th class="px-3 py-2">Agent</th>
+                                        <th class="px-3 py-2">Prize</th>
+                                        <th class="px-3 py-2 text-center">Invites</th>
+                                        <th class="px-3 py-2">Drawn</th>
+                                        <th class="px-3 py-2">Claim</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    @foreach ($this->viewingWinners as $winner)
+                                        <tr>
+                                            <td class="px-3 py-2 font-bold text-[var(--color-primary)]">{{ $winner->spin_order }}</td>
+                                            <td class="px-3 py-2">
+                                                <span class="block font-bold text-gray-800">
+                                                    {{ trim(($winner->user->firstname ?? '').' '.($winner->user->lastname ?? '')) ?: ($winner->user->username ?? 'Unknown') }}
+                                                </span>
+                                                <span class="text-[10px] text-gray-500">{{ $winner->user->referralCode }}</span>
+                                            </td>
+                                            <td class="px-3 py-2">
+                                                {{ $winner->upline_name ?: '—' }}
+                                                @if ($winner->upline_code)
+                                                    <span class="block text-[10px] text-gray-500">{{ $winner->upline_code }}</span>
                                                 @endif
-                                            </span>
-                                        @else
-                                            <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
-                                                ⏳ Pending claim
-                                            </span>
-                                        @endif
-                                        @if ($winner->ledger)
-                                            <span class="block text-[9px] text-gray-500">PK ledger #{{ $winner->ledger->TransactionID }}</span>
-                                        @endif
-                                    </div>
-                                </li>
-                            @endforeach
-                        </ul>
+                                            </td>
+                                            <td class="px-3 py-2">
+                                                {{ $winner->prize_name }}
+                                                <span class="block text-[10px] font-semibold text-[var(--color-accent)]">
+                                                    ₱{{ number_format($winner->prize_amount, 2) }}
+                                                </span>
+                                            </td>
+                                            <td class="px-3 py-2 text-center">{{ $winner->qualified_invites }}</td>
+                                            <td class="px-3 py-2 text-gray-500">{{ $winner->created_at?->format('M j, Y g:i A') }}</td>
+                                            <td class="px-3 py-2">
+                                                @if (($winner->ledger?->status ?? 'Pending') === 'Completed')
+                                                    <span class="inline-flex items-center gap-1 rounded-full bg-[var(--color-gold-tint)] px-2 py-0.5 text-[9px] font-bold text-[var(--color-gold-darker)]">
+                                                        ✅ Claimed
+                                                        @if ($winner->ledger?->updated_at)
+                                                            · {{ $winner->ledger->updated_at->format('M j, Y') }}
+                                                        @endif
+                                                    </span>
+                                                @else
+                                                    <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700">
+                                                        ⏳ Pending claim
+                                                    </span>
+                                                @endif
+                                                @if ($winner->ledger)
+                                                    <span class="block text-[9px] text-gray-500">PK ledger #{{ $winner->ledger->TransactionID }}</span>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
                     @endif
                 </div>
 

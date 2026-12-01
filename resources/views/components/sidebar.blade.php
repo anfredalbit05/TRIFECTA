@@ -4,6 +4,9 @@
     $user = auth()->user();
     $isAdmin = $user && !in_array($user->RoleID, [8,13]); // 8 = Satellite, 9 = Satellite Admin
 
+    /* The Spin the Wheel board is only reachable while its settings toggle is on. */
+    $spinActive = \App\Services\SpinWheelService::isActive();
+
     /*
     | Satellite nav visibility:
     | - Satellite users (RoleID 8) always see it.
@@ -190,6 +193,23 @@
                     </svg>
                     <span>Command Center</span>
                 </a>
+
+                 @if(auth()->user()->RoleID == 1)
+                    <a href="{{ $spinActive ? route('spin.wheel') : '#' }}"
+                       @unless ($spinActive)
+                           onclick="event.preventDefault(); Swal.fire({ icon: 'warning', title: 'Spin the Wheel is unavailable', text: 'The Spin the Wheel is currently turned off in Settings.', confirmButtonColor: 'var(--color-primary)' });"
+                       @endunless
+                       class="tf-side-link {{ request()->routeIs('spin.wheel') ? 'is-active' : '' }}">
+                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="9" />
+                            <circle cx="12" cy="12" r="3.2" />
+                            <path d="M12 3v5.8M12 15.2V21M3 12h5.8M15.2 12H21M5.6 5.6l4.1 4.1M14.3 14.3l4.1 4.1M18.4 5.6l-4.1 4.1M9.7 14.3l-4.1 4.1" />
+                        </svg>
+                        <span>Spin the Wheel</span>
+                    </a>
+                @endif
+
                 @if(auth()->user()->RoleID != 9)
 
                 <a href="{{ route('genealogy-tree') }}"
@@ -326,6 +346,22 @@
                 </svg>
                 <span>Network</span>
             </a>
+
+            @if (in_array($user?->RoleID, [1, 2, 5, 6, 7, 8]))
+                <a href="{{ $spinActive ? route('spin.wheel') : '#' }}"
+                   @unless ($spinActive)
+                       onclick="event.preventDefault(); Swal.fire({ icon: 'warning', title: 'Spin the Wheel is unavailable', text: 'The Spin the Wheel is currently turned off in Settings.', confirmButtonColor: 'var(--color-primary)' });"
+                   @endunless
+                   class="tf-dock-link {{ request()->routeIs('spin.wheel') ? 'is-active' : '' }}">
+                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"
+                         stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="9" />
+                        <circle cx="12" cy="12" r="3.2" />
+                        <path d="M12 3v5.8M12 15.2V21M3 12h5.8M15.2 12H21" />
+                    </svg>
+                    <span>Spin</span>
+                </a>
+            @endif
 
             @if ($isAdmin)
                 <a href="{{ route('masterlist') }}"

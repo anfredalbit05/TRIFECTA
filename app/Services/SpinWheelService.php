@@ -24,11 +24,14 @@ use RuntimeException;
  *    draw (e.g. the September 19 draw covers August 19 – September 18).
  *  - The prize pool is the Pangkabuhayan (FEE004) collection inside that window.
  *  - Number of winners = floor(pool ÷ prize amount), e.g. ₱11,350 ÷ ₱275 = 41.
- *  - Members on the wheel are the uplines of the activations whose
- *    Pangkabuhayan share was collected inside the window — the same rows that
- *    fund the pool, so the prizes are always backed by that cycle's income —
- *    plus the activated downlines themselves, who earn a spot for their own
- *    collected activation.
+ *  - Only members with RoleID 5, 6, 7 or 8 qualify, and only when they
+ *    actually invited at least one downline whose Pangkabuhayan share was
+ *    collected inside the window — the same rows that fund the pool, so the
+ *    prizes are always backed by that cycle's income.
+ *  - A member leaves the wheel as soon as they win, so nobody can take two
+ *    prizes from the same cycle.
+ *  - Winners are not emailed. The board's winners table and the news feed
+ *    announcement are the only announcement.
  *  - Every winner is booked as an expense in `ledgers`: Source 'PK', the
  *    member's UserID as RefID, a negative amount and DrawID pointing at the
  *    cycle. The row is 'Pending' until an administrator tags the prize as
@@ -41,6 +44,24 @@ class SpinWheelService
 
     /** Draw day used when the setting is missing or out of range (1–28). */
     public const DEFAULT_DRAW_DAY = 19;
+
+    /** Settings toggle that turns the whole board on and off. */
+    public const ACTIVE_SETTING = 'activate_spin_pangkabuhayan';
+
+    /**
+     * Whether the board is enabled. A missing or empty setting counts as on,
+     * so an install that never wrote the row still has a working wheel.
+     */
+    public static function isActive(): bool
+    {
+        $value = Setting::where('name', self::ACTIVE_SETTING)->value('value');
+
+        if ($value === null || trim((string) $value) === '') {
+            return true;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
 
     /** Membership fee row that represents the Pangkabuhayan share. */
     public const PANGKABUHAYAN_FEE_ID = 'FEE004';
@@ -63,17 +84,19 @@ class SpinWheelService
 
     public const DEFAULT_PRIZE_PRICE_PER_KILO = 55.00;
 
-    public const MEMBERS_ONLY_SETTING = 'spin_members_only';
-
     public const CLAIM_INSTRUCTIONS_SETTING = 'spin_claim_instructions';
 
-    public const DEFAULT_CLAIM_INSTRUCTIONS = 'Present this email together with a valid government-issued ID at our office to claim your prize, or contact us to arrange pickup. Prizes are released to the winning member only.';
+    public const DEFAULT_CLAIM_INSTRUCTIONS = 'Present a valid government-issued ID at our office to claim your prize, or contact us to arrange pickup. Prizes are released to the winning member only.';
 
     /** Ledger Source used for a spin prize expense. */
     public const PRIZE_LEDGER_SOURCE = 'PK';
 
-    /** RoleID of an ordinary member. */
-    public const MEMBER_ROLE_ID = 4;
+    /**
+     * The only roles that may appear on the wheel: Branch Managers (5, 6, 7)
+     * and Satellite members (8). Everyone else — administrators, agency and
+     * plain member accounts — never gets a segment.
+     */
+    public const ELIGIBLE_ROLE_IDS = [5, 6, 7, 8];
 
     public const DEFAULT_PRIZE_NAME = '5 kls Rice';
 
@@ -201,29 +224,7 @@ class SpinWheelService
     }
 
     /**
-     * Whether the wheel is limited to member accounts (RoleID 4). Staff,
-     * agency and executive accounts can be allowed in when they recruit too.
-     * Defaults to members only.
-     */
-    public function membersOnly(): bool
-    {
-        $value = Setting::where('name', self::MEMBERS_ONLY_SETTING)->value('value');
-
-        return $value === null
-            ? true
-            : filter_var($value, FILTER_VALIDATE_BOOLEAN);
-    }
-
-    public function saveMembersOnly(bool $membersOnly): void
-    {
-        Setting::updateOrCreate(
-            ['name' => self::MEMBERS_ONLY_SETTING],
-            ['value' => $membersOnly ? 'true' : 'false']
-        );
-    }
-
-    /**
-     * "How to claim" text printed in the winner email.
+     * "How to claim" text printed in the news feed announcement.
      */
     public function claimInstructions(): string
     {
@@ -245,7 +246,7 @@ class SpinWheelService
     }
 
     /**
-     * Company details used in the winner email.
+     * Company details offered to members who ask how to claim.
      *
      * @return array{name: string, contact: string, email: string}
      */
@@ -373,68 +374,46 @@ class SpinWheelService
     }
 
     /**
-     * Members who qualified inside the window, in wheel order: the uplines of
-     * the activations whose Pangkabuhayan share was collected, plus the
-     * activated downlines themselves — the same collected rows that fund the
-     * pool, so a wheel spot always traces back to that cycle's income.
+     * Members who qualified inside the window, in wheel order.
+     *
+     * A wheel spot is earned by inviting: the member must hold RoleID 5, 6, 7
+     * or 8 and have at least one downline whose Pangkabuhayan share was
+     * collected inside the window. The activated downlines themselves do not
+     * get a spot — only the upline who invited them does.
      *
      * Each entry is ['user' => User, 'invites' => int] where invites counts
-     * the member's qualifying activations in the window: the collected
-     * activations they invited plus their own activation(s). A member who
-     * both invited and was activated gets a single entry with both summed.
+     * the member's qualifying invitations in the window. Self-referrals never
+     * count.
      *
      * @return Collection<int, array{user: User, invites: int}>
      */
     public function eligibleMembers(
         CarbonInterface $start,
-        CarbonInterface $end,
-        ?bool $membersOnly = null
+        CarbonInterface $end
     ): Collection {
-        $membersOnly ??= $this->membersOnly();
+        // Uplines of the collected activations who hold an eligible role.
+        $credits = [];
 
-        // Uplines of the collected activations — the original qualification
-        // rule. Self-referrals earn the upline nothing.
-        $uplineQuery = DB::table('ledgers as l')
+        $rows = DB::table('ledgers as l')
             ->join('activations as a', 'a.ActivationID', '=', 'l.ActivationID')
             ->join('users as u', 'u.referralCode', '=', 'a.upline_code')
             ->where('l.Source', 'MF')
             ->where('l.RefID', self::PANGKABUHAYAN_FEE_ID)
             ->where('l.status', 'Completed')
             ->whereBetween('l.created_at', [$start, $end])
-            ->whereColumn('a.UserID', '!=', 'u.UserID'); // ignore self-referrals
-
-        // Activated downlines — the new members themselves also earn a wheel
-        // spot for their own collected activation.
-        $downlineQuery = DB::table('ledgers as l')
-            ->join('activations as a', 'a.ActivationID', '=', 'l.ActivationID')
-            ->join('users as u', 'u.UserID', '=', 'a.UserID')
-            ->where('l.Source', 'MF')
-            ->where('l.RefID', self::PANGKABUHAYAN_FEE_ID)
-            ->where('l.status', 'Completed')
-            ->whereBetween('l.created_at', [$start, $end]);
-
-        if ($membersOnly) {
-            $uplineQuery->where('u.RoleID', self::MEMBER_ROLE_ID);
-            $downlineQuery->where('u.RoleID', self::MEMBER_ROLE_ID);
-        }
-
-        // A member can qualify through both routes (they invited someone AND
-        // were activated themselves), so their credits are merged into a
-        // single wheel entry.
-        $credits = [];
-
-        foreach ($uplineQuery
+            ->whereColumn('a.UserID', '!=', 'u.UserID') // ignore self-referrals
+            ->whereIn('u.RoleID', self::ELIGIBLE_ROLE_IDS)
             ->selectRaw('u.UserID as uid, COUNT(*) as credits')
             ->groupBy('u.UserID')
-            ->get() as $row) {
-            $credits[(int) $row->uid] = (int) $row->credits;
-        }
+            ->get();
 
-        foreach ($downlineQuery
-            ->selectRaw('u.UserID as uid, COUNT(*) as credits')
-            ->groupBy('u.UserID')
-            ->get() as $row) {
-            $credits[(int) $row->uid] = ($credits[(int) $row->uid] ?? 0) + (int) $row->credits;
+        foreach ($rows as $row) {
+            $invites = (int) $row->credits;
+
+            // At least one invite is required — a spot is never free.
+            if ($invites >= 1) {
+                $credits[(int) $row->uid] = $invites;
+            }
         }
 
         if ($credits === []) {
@@ -494,7 +473,7 @@ class SpinWheelService
                 'pangkabuhayan_total' => $this->pangkabuhayanTotal($start, $end),
                 'prize_name' => $prize['name'],
                 'prize_amount' => $prize['amount'],
-                'allow_repeat_winners' => true,
+                'allow_repeat_winners' => false,
                 'status' => 'Open',
             ]);
 
@@ -531,8 +510,9 @@ class SpinWheelService
     }
 
     /**
-     * Members still on the wheel for a cycle (past winners are removed when
-     * the cycle does not allow a member to win twice).
+     * Members still on the wheel for a cycle. Anyone who has already won in
+     * this cycle is removed, so a member can only ever take one prize from a
+     * draw.
      *
      * @return Collection<int, array{user: User, invites: int}>
      */
@@ -540,15 +520,9 @@ class SpinWheelService
     {
         [$start, $end] = $this->periodFor($draw->draw_date->copy());
 
-        $eligible = $this->eligibleMembers($start, $end);
-
-        if ($draw->allow_repeat_winners) {
-            return $eligible;
-        }
-
         $wonIds = SpinWinner::where('DrawID', $draw->DrawID)->pluck('UserID');
 
-        return $eligible
+        return $this->eligibleMembers($start, $end)
             ->reject(fn ($row) => $wonIds->contains($row['user']->UserID))
             ->values();
     }
@@ -575,17 +549,13 @@ class SpinWheelService
     }
 
     /**
-     * Winner slots still available. When a member may only win once the slots
-     * can never exceed the number of members actually on the wheel.
+     * Winner slots still available. Since each member wins at most once per
+     * cycle, the slots can never exceed the members still on the wheel.
      */
     public function remainingSlots(SpinDraw $draw): int
     {
         $drawn = SpinWinner::where('DrawID', $draw->DrawID)->count();
-        $target = (int) $draw->winners_target;
-
-        if (! $draw->allow_repeat_winners) {
-            $target = min($target, $this->wheelMembers($draw)->count() + $drawn);
-        }
+        $target = min((int) $draw->winners_target, $this->wheelMembers($draw)->count() + $drawn);
 
         return max(0, $target - $drawn);
     }
@@ -933,7 +903,6 @@ class SpinWheelService
             ],
             'remaining_slots' => $this->remainingSlots($draw),
             'eligible_count' => $eligible->count(),
-            'allow_repeat_winners' => (bool) $draw->allow_repeat_winners,
             'status' => (string) $draw->status,
             'next_draw_date' => $next->copy(),
             'next_period' => $this->periodFor($next),

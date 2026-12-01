@@ -92,6 +92,23 @@
             @endforeach
         </select>
 
+        {{-- DATE RANGE FILTER — same flatpickr pattern as the Activations tab --}}
+        <div wire:ignore class="relative w-60">
+            <span class="absolute inset-y-0 left-3 flex items-center text-slate-500 pointer-events-none z-10">
+                📅
+            </span>
+            <input type="text" id="cocogenDateRange" readonly
+                class="date-range-input pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] bg-white text-slate-700 shadow-sm cursor-pointer w-full text-center font-medium"
+                placeholder="Select date range">
+        </div>
+
+        @if ($dateRange)
+            <button type="button" wire:click="clearDateFilter" title="Clear date filter"
+                class="inline-flex items-center px-3 py-2 text-sm text-slate-500 hover:text-red-500 hover:border-red-200 hover:bg-red-50 rounded-xl border border-slate-200 bg-white shadow-sm cursor-pointer transition">
+                ✕
+            </button>
+        @endif
+
         {{-- <button
             type="button"
             wire:click="resetTable"
@@ -478,6 +495,72 @@
         </div>
     </div>
 @endif
+
+@script
+<script>
+    const initCocogenDateRange = () => {
+        // Lazy components run this block before Livewire morphs the real
+        // markup in, so the input is not in the DOM on the first run.
+        const dateInput = document.getElementById('cocogenDateRange');
+
+        if (!dateInput) {
+            return false;
+        }
+
+        if (dateInput._flatpickr) {
+            return true;
+        }
+
+        if (typeof flatpickr === 'undefined') {
+            return false;
+        }
+
+        const picker = flatpickr(dateInput, {
+            mode: 'range',
+            dateFormat: 'Y-m-d',
+            altInput: true,
+            altFormat: 'M d, Y',
+            maxDate: 'today',
+            defaultDate: @js($dateRange ? explode(' to ', $dateRange) : []),
+            onChange: (selectedDates, dateStr, instance) => {
+                if (selectedDates.length === 2) {
+                    const start = instance.formatDate(selectedDates[0], 'Y-m-d');
+                    const end = instance.formatDate(selectedDates[1], 'Y-m-d');
+                    $wire.set('dateRange', `${start} to ${end}`);
+                } else if (selectedDates.length === 0) {
+                    $wire.set('dateRange', '');
+                }
+            },
+            onClose: (selectedDates, dateStr, instance) => {
+                if (selectedDates.length === 1) {
+                    const day = instance.formatDate(selectedDates[0], 'Y-m-d');
+                    instance.setDate([selectedDates[0], selectedDates[0]], false);
+                    $wire.set('dateRange', `${day} to ${day}`);
+                }
+            }
+        });
+
+        $wire.on('ranges-reset', () => {
+            picker.clear();
+        });
+
+        return true;
+    };
+
+    initCocogenDateRange();
+
+    // Finish the job once Livewire has morphed the lazy component in.
+    const stopWaitingForCocogenDateRange = Livewire.hook('morphed', ({ component }) => {
+        if (component.id !== $wire.$id) {
+            return;
+        }
+
+        if (initCocogenDateRange()) {
+            stopWaitingForCocogenDateRange();
+        }
+    });
+</script>
+@endscript
 
 {{-- OCCUPATION MODAL --}}
 @if ($showOccupationModal)

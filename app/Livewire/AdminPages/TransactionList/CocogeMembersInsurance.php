@@ -5,6 +5,7 @@ namespace App\Livewire\AdminPages\TransactionList;
 use App\Livewire\Concerns\AuthorizesModules;
 use App\Livewire\Concerns\HasTabSkeleton;
 use App\Support\Modules;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -25,6 +26,13 @@ class CocogeMembersInsurance extends Component
      * Empty = all civil statuses.
      */
     public string $statusFilter = '';
+
+    /*
+    | Date-range filter, e.g. "2026-08-01 to 2026-08-16" — the same flatpickr
+    | pattern as the Activations tab. Empty means ALL TIME, and it applies to
+    | both the table and the Excel download.
+    */
+    public string $dateRange = '';
 
     public bool $showBeneficiaryModal = false;
 
@@ -59,12 +67,40 @@ class CocogeMembersInsurance extends Component
         $this->resetPage();
     }
 
+    public function updatedDateRange(): void
+    {
+        $this->resetPage();
+    }
+
+    public function clearDateFilter(): void
+    {
+        $this->dateRange = '';
+        $this->resetPage();
+        $this->dispatch('ranges-reset');
+    }
+
     public function resetTable(): void
     {
         $this->search = '';
         $this->statusFilter = '';
+        $this->dateRange = '';
 
         $this->resetPage();
+        $this->dispatch('ranges-reset');
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string}
+     */
+    protected function parsedDateRange(): array
+    {
+        if (blank($this->dateRange) || ! str_contains($this->dateRange, ' to ')) {
+            return [null, null];
+        }
+
+        [$from, $to] = explode(' to ', $this->dateRange, 2);
+
+        return [trim($from) ?: null, trim($to) ?: null];
     }
 
     /**
@@ -81,10 +117,14 @@ class CocogeMembersInsurance extends Component
         //     return;
         // }
 
+        [$dateFrom, $dateTo] = $this->parsedDateRange();
+
         return Excel::download(
             new CocogenMembersInsuranceExport(
                 $this->search,
-                $this->statusFilter
+                $this->statusFilter,
+                $dateFrom ?? '',
+                $dateTo ?? ''
             ),
             'cocogen-members-insurance-' . now()->format('Y-m-d') . '.xlsx'
         );
@@ -311,6 +351,16 @@ class CocogeMembersInsurance extends Component
                 $this->statusFilter
             )
         );
+
+        // Date range — the same range the Excel download uses.
+        [$dateFrom, $dateTo] = $this->parsedDateRange();
+
+        $query->when($dateFrom && $dateTo, function ($query) use ($dateFrom, $dateTo) {
+            $query->whereBetween('created_at', [
+                Carbon::parse($dateFrom)->startOfDay(),
+                Carbon::parse($dateTo)->endOfDay(),
+            ]);
+        });
 
         $fees = $query
             ->orderBy('CocogenID', 'desc')

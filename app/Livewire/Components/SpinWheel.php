@@ -10,22 +10,23 @@ use App\Services\SpinWheelService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
-use Livewire\Attributes\On;
 use Livewire\Component;
 use Throwable;
 
 /**
- * Pangkabuhayan "Spin the Wheel" raffle.
+ * Pangkabuhayan "Spin the Wheel" board.
  *
- * Everyone signed in may open the modal and watch the wheel; only
- * administrators (RoleID 1 / 2) can spin, change the prize or undo a spin.
+ * Rendered as a full page (sidebar → Spin the Wheel), not a modal. Everyone
+ * signed in may open the board and follow the draw; only administrators
+ * (RoleID 1, 2, 5, 6 or 7) can spin, change the prize or undo a spin.
+ *
+ * Only RoleID 5–8 members who invited at least one downline in the cycle
+ * window appear on the wheel — see SpinWheelService::eligibleMembers().
  */
-class SpinWheelModal extends Component
+class SpinWheel extends Component
 {
-    /** Admin roles allowed to spin. */
+    /** Roles allowed to operate the board. */
     private const ADMIN_ROLES = [1, 2, 5, 6, 7];
-
-    public bool $open = false;
 
     public bool $canSpin = false;
 
@@ -44,22 +45,16 @@ class SpinWheelModal extends Component
     /** @var array<int, array<string, mixed>> */
     public array $winners = [];
 
-    /**
-     * Everyone who qualified for the displayed cycle: uplines whose invited
-     * member(s) had a Pangkabuhayan share collected inside the window, plus
-     * the activated downlines themselves — the pool the wheel is spun from.
-     *
-     * @var array<int, array<string, mixed>>
-     */
+    /** Uplines on the wheel for the displayed cycle. */
     public array $qualified = [];
 
-    /** Name / referral-code filter for the qualified-members card. */
+    /** Name / referral-code filter for the members table. */
     public string $memberSearch = '';
 
-    /** Name / referral-code filter for the winners card. */
+    /** Name / referral-code filter for the winners table. */
     public string $winnerNameFilter = '';
 
-    /** Claim-status filter for the winners card: all | claimed | pending. */
+    /** Claim-status filter: all | claimed | pending. */
     public string $winnerStatus = 'all';
 
     /** Index / size of the wheel the last spin must land on. */
@@ -75,11 +70,7 @@ class SpinWheelModal extends Component
     /** Current market price per kilo of rice. */
     public string $prizePerKilo = '55.00';
 
-    public bool $allowRepeat = true;
-
-    public bool $membersOnly = true;
-
-    /** Day of the month the wheel is drawn (1–28), from the spin_draw_day setting. */
+    /** Day of the month the wheel is drawn (1–28). */
     public string $drawDay = '19';
 
     public string $claimInstructions = '';
@@ -90,42 +81,20 @@ class SpinWheelModal extends Component
     // LIFECYCLE
     // ==========================================
 
-    #[On('open-spin-wheel')]
-    public function openModal(): void
+    public function mount(): void
     {
-        $this->resetErrorBag();
-
-        $this->errorMessage = null;
-        $this->lastWin = null;
-        $this->spinIndex = null;
-        $this->spinTotal = null;
-        $this->memberSearch = '';
-        $this->winnerNameFilter = '';
-        $this->winnerStatus = 'all';
+        $service = $this->service();
 
         // Only cycles that collected Pangkabuhayan are offered; when the
         // active cycle's pool is empty, land on the newest cycle that did.
-        $collected = $this->service()->collectedCycles();
-        $active = $this->service()->activeDrawDate()->toDateString();
+        $collected = $service->collectedCycles();
+        $active = $service->activeDrawDate()->toDateString();
 
         $this->drawDate = $collected->contains(fn (array $cycle) => $cycle['date']->toDateString() === $active)
             ? $active
             : ($collected->first()['date']->toDateString() ?? $active);
 
         $this->load();
-
-        $this->open = true;
-
-        // Tell Alpine to reveal the dialog (matches the
-        // withdrawal modal's server → browser event pattern).
-        $this->dispatch('show-spin-wheel');
-    }
-
-    public function closeModal(): void
-    {
-        $this->open = false;
-        $this->lastWin = null;
-        $this->errorMessage = null;
     }
 
     // ==========================================
@@ -181,6 +150,12 @@ class SpinWheelModal extends Component
             return;
         }
 
+        if (! SpinWheelService::isActive()) {
+            $this->errorMessage = 'Spin the Wheel is currently turned off in Settings.';
+
+            return;
+        }
+
         $this->errorMessage = null;
 
         try {
@@ -198,18 +173,15 @@ class SpinWheelModal extends Component
             return;
         }
 
-        // Notify the winner and refresh the news feed announcement. Both are
-        // best effort — the announcer swallows its own failures — so the spin
-        // itself is already safely recorded either way.
-        $notification = $this->announce($result['winner']['WinnerID']);
+        // Refresh this cycle's news feed announcement. It is best effort — the
+        // announcer swallows its own failures — so the spin itself is already
+        // safely recorded either way. Winners are never emailed.
+        $this->announce();
 
         $this->spinIndex = $result['index'];
         $this->spinTotal = $result['total'];
         $this->lastWin = array_merge($result['winner'], [
             'address' => (string) (User::find($result['winner']['UserID'] ?? null)?->address ?? ''),
-            'emailed' => $notification['emailed'],
-            'email' => $notification['email'],
-            'notice' => $notification['message'],
         ]);
 
         // The wheel deliberately is NOT rebuilt here: the browser needs the
@@ -218,53 +190,13 @@ class SpinWheelModal extends Component
     }
 
     /**
-     * Email a winner and refresh this cycle's announcement post.
-     *
-     * @return array{emailed: bool, email: ?string, message: string}
+     * Refresh this cycle's announcement post in the dashboard news feed.
+     * Winners are never emailed — the board and that post are the only
+     * announcement.
      */
-    private function announce(int $winnerID): array
+    private function announce(): void
     {
-        $draw = $this->currentDraw();
-
-        $winner = SpinWinner::with('user')
-            ->where('DrawID', $draw->DrawID)
-            ->where('WinnerID', $winnerID)
-            ->first();
-
-        if (! $winner) {
-            return [
-                'emailed' => false,
-                'email' => null,
-                'message' => 'The winner could not be reloaded for notification.',
-            ];
-        }
-
-        $announcer = app(SpinWheelAnnouncer::class);
-
-        $result = $announcer->notifyWinner($draw, $winner);
-        $announcer->announce($draw, Auth::user());
-
-        return $result;
-    }
-
-    /**
-     * Re-send a winner's email and re-sync the announcement — the safety net
-     * when a notification failed or the member gets a new address.
-     */
-    public function resendWinnerEmail(int $winnerID): void
-    {
-        if (! $this->userIsAdmin()) {
-            return;
-        }
-
-        $result = $this->announce($winnerID);
-
-        $this->load();
-
-        $this->dispatch('swal:success', [
-            'title' => $result['emailed'] ? '✅ Email sent' : '⚠️ Email not sent',
-            'text' => $result['message'],
-        ]);
+        app(SpinWheelAnnouncer::class)->announce($this->currentDraw(), Auth::user());
     }
 
     /**
@@ -281,17 +213,17 @@ class SpinWheelModal extends Component
             .' worth ₱'.number_format((float) $this->lastWin['prize_amount'], 2)
             .' · spin #'.$this->lastWin['spin_order']
             .' · '.$this->lastWin['invites']
-            .' qualifying activation'.((int) $this->lastWin['invites'] === 1 ? '' : 's');
+            .' qualifying invite'.((int) $this->lastWin['invites'] === 1 ? '' : 's');
 
         $address = trim((string) ($this->lastWin['address'] ?? ''));
 
         if ($address !== '') {
-            $text .= '\n📍 '.$address;
+            $text .= "\n📍 ".$address;
         }
 
         $this->dispatch('swal:success', [
             'title' => '🎉 '.$this->lastWin['name'].' wins!',
-            'text' => $text.'\n'.$this->lastWin['notice'],
+            'text' => $text,
         ]);
     }
 
@@ -333,8 +265,7 @@ class SpinWheelModal extends Component
         $this->dispatch('swal:success', [
             'title' => 'Spin removed',
             'text' => 'The most recent winner and their ₱'.number_format($removedPrize, 2)
-                .' Pangkabuhayan expense were removed from this cycle, and the announcement was updated.'
-                .' An email that was already sent cannot be recalled.',
+                .' Pangkabuhayan expense were removed from this cycle, and the announcement was updated.',
         ]);
     }
 
@@ -387,7 +318,7 @@ class SpinWheelModal extends Component
     // PRIZE / RULES (admins, before the first spin)
     // ==========================================
 
-    /** Live prize preview computed from the two dynamic inputs (blade calls $this->derivedPrizeName). */
+    /** Live prize preview computed from the two dynamic inputs. */
     public function derivedPrizeName(): string
     {
         return SpinWheelService::formatPrizeName((float) $this->prizeKilos);
@@ -465,7 +396,7 @@ class SpinWheelModal extends Component
         ]);
     }
 
-    /** Live schedule description computed from the edited draw day (blade calls $this->derivedSchedule). */
+    /** Live schedule description computed from the edited draw day. */
     public function derivedSchedule(): string
     {
         return SpinWheelService::describeSchedule((int) $this->drawDay);
@@ -504,50 +435,6 @@ class SpinWheelModal extends Component
         ]);
     }
 
-    public function setRepeatMode(bool $allowRepeat): void
-    {
-        if (! $this->userIsAdmin()) {
-            return;
-        }
-
-        $draw = $this->currentDraw();
-
-        if (SpinWinner::where('DrawID', $draw->DrawID)->exists()) {
-            $this->errorMessage = 'Repeat winners can only be changed before the first spin.';
-
-            return;
-        }
-
-        $draw->forceFill(['allow_repeat_winners' => $allowRepeat])->save();
-
-        $this->errorMessage = null;
-        $this->load();
-    }
-
-    /**
-     * Whether staff / agency / executive accounts may appear on the wheel.
-     * Only changeable before the cycle has started spinning.
-     */
-    public function setMembersOnly(bool $membersOnly): void
-    {
-        if (! $this->userIsAdmin()) {
-            return;
-        }
-
-        $draw = $this->currentDraw();
-
-        if (SpinWinner::where('DrawID', $draw->DrawID)->exists()) {
-            $this->errorMessage = 'Who may join the wheel can only be changed before the first spin.';
-
-            return;
-        }
-
-        $this->service()->saveMembersOnly($membersOnly);
-
-        $this->errorMessage = null;
-        $this->load();
-    }
-
     /**
      * "How to claim" text used in the winner email and the announcement.
      * Editable at any time — it does not affect the draw itself.
@@ -577,10 +464,10 @@ class SpinWheelModal extends Component
     }
 
     // ==========================================
-    // CARD FILTERS
+    // TABLE FILTERS
     // ==========================================
 
-    /** Qualified members after the card's name / referral-code filter. */
+    /** Qualified members after the table's name / referral-code filter. */
     public function filteredQualified(): array
     {
         $search = mb_strtolower(trim($this->memberSearch));
@@ -598,7 +485,7 @@ class SpinWheelModal extends Component
         ));
     }
 
-    /** Winners after the card's name / referral-code + claim-status filters. */
+    /** Winners after the table's name / referral-code + claim-status filters. */
     public function filteredWinners(): array
     {
         $search = mb_strtolower(trim($this->winnerNameFilter));
@@ -652,7 +539,6 @@ class SpinWheelModal extends Component
             'winners_count' => $summary['winners_count'],
             'remaining_slots' => $summary['remaining_slots'],
             'eligible_count' => $summary['eligible_count'],
-            'allow_repeat_winners' => $summary['allow_repeat_winners'],
             'status' => $summary['status'],
             'next_draw_label' => $summary['next_draw_date']->format('F j, Y'),
             'next_period_label' => $summary['next_period'][0]->format('M j')
@@ -662,7 +548,6 @@ class SpinWheelModal extends Component
             'pending_count' => $summary['pending_count'],
             'claimed_cost' => $summary['claim_costs']['claimed'],
             'pending_cost' => $summary['claim_costs']['pending'],
-            'members_only' => $service->membersOnly(),
         ];
 
         $this->wheel = $service->wheelMembers($draw)
@@ -675,9 +560,9 @@ class SpinWheelModal extends Component
             ->values()
             ->all();
 
-        // The qualified-members card: everyone who earned a wheel spot this
-        // cycle, cross-referenced with the drawn winners so the card can flag
-        // who already won (and how many times).
+        // The members table: everyone who earned a wheel spot this cycle,
+        // cross-referenced with the drawn winners so the table can flag who
+        // already won (and how many times).
         $wonByMember = SpinWinner::where('DrawID', $draw->DrawID)
             ->pluck('UserID')
             ->countBy(fn ($userID) => (int) $userID);
@@ -700,7 +585,7 @@ class SpinWheelModal extends Component
         $winners = $service->winnersOf($draw)->sortByDesc('spin_order');
 
         // Resolve each winner's upline (users.uplineCode -> users.referralCode)
-        // in a single query so the winners card can show who recruited them.
+        // in a single query so the winners table can show who recruited them.
         $uplineCodes = $winners
             ->map(fn (SpinWinner $winner) => trim((string) ($winner->user?->uplineCode ?? '')))
             ->filter()
@@ -743,8 +628,6 @@ class SpinWheelModal extends Component
         $prize = $service->prizeConfig();
         $this->prizeKilos = number_format((float) $prize['kilos'], 2, '.', '');
         $this->prizePerKilo = number_format((float) $prize['price_per_kilo'], 2, '.', '');
-        $this->allowRepeat = (bool) $summary['allow_repeat_winners'];
-        $this->membersOnly = $service->membersOnly();
         $this->drawDay = (string) $service->drawDay();
         $this->claimInstructions = $service->claimInstructions();
         $this->canSpin = $this->userIsAdmin();
@@ -805,6 +688,6 @@ class SpinWheelModal extends Component
 
     public function render()
     {
-        return view('livewire.components.spin-wheel-modal');
+        return view('livewire.components.spin-wheel');
     }
 }

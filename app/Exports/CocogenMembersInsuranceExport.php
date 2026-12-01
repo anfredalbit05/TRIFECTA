@@ -21,14 +21,22 @@ class CocogenMembersInsuranceExport implements
     protected string $search;
     protected string $statusFilter;
 
+    /** Inclusive created_at range (Y-m-d); empty = no bound. */
+    protected string $dateFrom;
+    protected string $dateTo;
+
     protected int $rowNumber = 0;
 
     public function __construct(
         string $search = '',
-        string $statusFilter = ''
+        string $statusFilter = '',
+        string $dateFrom = '',
+        string $dateTo = ''
     ) {
         $this->search = $search;
         $this->statusFilter = $statusFilter;
+        $this->dateFrom = $dateFrom;
+        $this->dateTo = $dateTo;
     }
 
     public function collection(): Collection
@@ -53,6 +61,17 @@ class CocogenMembersInsuranceExport implements
                 'civil_status',
                 $this->statusFilter
             )
+        );
+
+        // Inclusive created_at range — mirrors the on-screen filter.
+        $query->when(
+            filled($this->dateFrom),
+            fn ($query) => $query->whereDate('created_at', '>=', $this->dateFrom)
+        );
+
+        $query->when(
+            filled($this->dateTo),
+            fn ($query) => $query->whereDate('created_at', '<=', $this->dateTo)
         );
 
         return $query

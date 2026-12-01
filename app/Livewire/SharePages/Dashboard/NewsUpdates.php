@@ -219,19 +219,6 @@ public function getMinimumWithdrawalAmount(): float
     }
 
     // ==========================================
-    // CHECK KABUHAYAN SPIN THE WHEEL STATUS
-    // ==========================================
-
-    public function isKabuhayanSpinActive(): bool
-    {
-        return filter_var(
-            Setting::where('name', 'activate_spin_pangkabuhayan')
-                ->value('value'),
-            FILTER_VALIDATE_BOOLEAN
-        );
-    }
-
-    // ==========================================
     // RENDER
     // ==========================================
 
@@ -317,11 +304,6 @@ public function getMinimumWithdrawalAmount(): float
 
 
         // ------------------------------------------
-        // KABUHAYAN SPIN THE WHEEL STATUS
-        // ------------------------------------------
-
-        $isKabuhayanSpinActive = $this->isKabuhayanSpinActive();
-        // ------------------------------------------
         // RETURN VIEW
         // ------------------------------------------
 
@@ -341,8 +323,6 @@ public function getMinimumWithdrawalAmount(): float
                 'isWithdrawalActive' => $isWithdrawalActive,
 
                 'withdrawalWindow' => $this->withdrawalWindow(),
-
-                'isKabuhayanSpinActive' => $isKabuhayanSpinActive,
 
                 'divisionFundAmount' => $divisionFundAmount,
             ]

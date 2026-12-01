@@ -61,6 +61,15 @@ Route::middleware(['auth'])->group(function () {
         return view('pages.share-pages.dashboard');
     })->name('dashboard');
 
+    Route::get('/spin-the-wheel', function () {
+        // The board is only reachable while the Spin the Wheel setting is on.
+        if (! \App\Services\SpinWheelService::isActive()) {
+            return redirect()->route('dashboard');
+        }
+
+        return view('pages.member-pages.spin-wheel');
+    })->name('spin.wheel');
+
     Route::get('/genealogy-tree', function () {
         return view('pages.member-pages.genealogy-tree');
     })->name('genealogy-tree');

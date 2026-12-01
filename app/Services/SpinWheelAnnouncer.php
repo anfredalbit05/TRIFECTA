@@ -2,24 +2,23 @@
 
 namespace App\Services;
 
-use App\Mail\SpinWheelWinner as SpinWheelWinnerMail;
 use App\Models\NewsUpdate;
 use App\Models\SpinDraw;
 use App\Models\SpinWinner;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * Spin the Wheel notifications.
+ * Spin the Wheel announcements.
  *
- *  - notifyWinner(): branded "you won" email with the prize and how to claim it.
  *  - announce(): one announcement post per cycle in the dashboard news feed,
  *    refreshed as winners are drawn (never one post per winner).
  *
- * Both are best effort — a mail or feed failure must never break a spin.
+ * Winners are never emailed — this post and the board's winners table are the
+ * only announcement. Posting is best effort: a feed failure must never break
+ * a spin.
  */
 class SpinWheelAnnouncer
 {
@@ -28,84 +27,6 @@ class SpinWheelAnnouncer
     public const ANNOUNCEMENT_TITLE_PREFIX = '🎡 Spin the Wheel Winners';
 
     public function __construct(private SpinWheelService $wheel) {}
-
-    /*
-    |--------------------------------------------------------------------------
-    | Winner email
-    |--------------------------------------------------------------------------
-    */
-
-    /**
-     * Email a winner their prize details and claim instructions.
-     *
-     * @return array{emailed: bool, email: ?string, message: string}
-     */
-    public function notifyWinner(SpinDraw $draw, SpinWinner $winner): array
-    {
-        $user = $winner->user;
-
-        if (! $user) {
-            return [
-                'emailed' => false,
-                'email' => null,
-                'message' => 'The winning account no longer exists — please record the winner manually.',
-            ];
-        }
-
-        $email = trim((string) $user->email);
-
-        if ($email === '') {
-            return [
-                'emailed' => false,
-                'email' => null,
-                'message' => 'This member has no email on file — please inform '
-                    .$this->wheel->displayName($user).' personally.',
-            ];
-        }
-
-        $winNumber = SpinWinner::where('DrawID', $draw->DrawID)
-            ->where('UserID', $winner->UserID)
-            ->where('spin_order', '<=', $winner->spin_order)
-            ->count();
-
-        try {
-            Mail::to($email)->send(new SpinWheelWinnerMail(
-                $user,
-                $draw,
-                $winner,
-                $this->wheel->claimInstructions(),
-                max(1, $winNumber),
-                $this->wheel->company(),
-            ));
-
-            Log::info('Spin the Wheel: winner email sent.', [
-                'draw_date' => $draw->draw_date->toDateString(),
-                'winner_id' => $winner->WinnerID,
-                'user_id' => $winner->UserID,
-                'email' => $email,
-            ]);
-
-            return [
-                'emailed' => true,
-                'email' => $email,
-                'message' => 'Prize details emailed to '.$email.'.',
-            ];
-        } catch (Throwable $e) {
-            Log::error('Spin the Wheel: winner email failed.', [
-                'draw_date' => $draw->draw_date->toDateString(),
-                'winner_id' => $winner->WinnerID,
-                'user_id' => $winner->UserID,
-                'email' => $email,
-                'error' => $e->getMessage(),
-            ]);
-
-            return [
-                'emailed' => false,
-                'email' => $email,
-                'message' => 'The prize email could not be sent to '.$email.'.',
-            ];
-        }
-    }
 
     /*
     |--------------------------------------------------------------------------
@@ -222,7 +143,8 @@ class SpinWheelAnnouncer
             $lines[] = '';
         }
 
-        $lines[] = 'Winners are notified by email. '.$this->wheel->claimInstructions();
+        $lines[] = 'Each member can win once per cycle — winners leave the wheel. '
+            .$this->wheel->claimInstructions();
         $lines[] = '';
         $lines[] = 'Congratulations to our winners — and thank you to everyone who invited new members and to our newly activated members this cycle!';
 

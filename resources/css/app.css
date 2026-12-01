@@ -377,6 +377,7 @@
 @import "./member/genealogy/board-member.css";
 @import "./member/dashboard/members.css";
 @import "./member/dashboard/overview.css";
+@import "./member/spin-wheel/spin-wheel.css";
 
 /* Admin: masterlist / post */
 @import "./admin/masterlist/overview.css";

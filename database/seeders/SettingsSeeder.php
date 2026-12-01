@@ -83,7 +83,7 @@ class SettingsSeeder extends Seeder
             'spin_draw_day' => '28',
 
             'spin_claim_instructions' =>
-                'Present this email together with a valid government-issued ID at our office to claim your prize or contact us to arrange pickup. Prizes are released to the winning member only.',
+                'Present a valid government-issued ID at our office to claim your prize or contact us to arrange pickup. Prizes are released to the winning member only.',
 
             // ===========================
             // SATELLITE / JOIN

@@ -41,71 +41,6 @@
             </button>
         </div>
 
-        @if (!in_array(auth()->user()->RoleID, [4, 8]))
-
-            @if ($isKabuhayanSpinActive)
-
-                <button type="button"
-                    wire:click="$dispatch('open-spin-wheel')"
-                    wire:loading.attr="disabled"
-                    wire:loading.class="opacity-70"
-                    class="wallet-btn-spin cursor-pointer">
-
-                    <span class="wallet-btn-spin-icon">
-                        🎡
-                    </span>
-
-                    <span class="min-w-0 flex-1">
-
-                        <span class="wallet-btn-spin-title">
-                            Spin Pangkabuhayan
-                        </span>
-
-                        <span class="wallet-btn-spin-hint">
-                            Pangkabuhayan raffle · drawn every {{ \App\Services\SpinWheelService::ordinal(app(\App\Services\SpinWheelService::class)->drawDay()) }}
-                        </span>
-
-                    </span>
-
-                    <svg xmlns="http://www.w3.org/2000/svg"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke-width="2"
-                        stroke="currentColor"
-                        class="h-4 w-4 shrink-0 text-white/70">
-
-                        <path stroke-linecap="round"
-                            stroke-linejoin="round"
-                            d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-
-                    </svg>
-
-                </button>
-
-            @else
-
-                <div
-                    class="w-full px-4 py-2.5 rounded-lg
-                        bg-gray-100 border border-gray-200
-                        text-gray-500 text-sm font-semibold
-                        mt-6 text-center cursor-not-allowed
-                        wallet-btn-spin">
-
-                    <span class="wallet-btn-spin-icon">
-                        🎡
-                    </span>
-
-                    <span class="min-w-0 flex-1">
-                        Spin Pangkabuhayan is currently unavailable
-                    </span>
-
-                </div>
-
-            @endif
-
-        @endif
-
-
         <!-- =========================
              WALLET CARD
         ========================== -->
@@ -377,11 +312,6 @@
     ========================== -->
     <livewire:components.withdrawal-modal />
 
-
-    <!-- =========================
-         SPIN THE WHEEL MODAL
-    ========================== -->
-    <livewire:components.spin-wheel-modal />
 
     @vite('resources/js/livewire/share-pages/dashboard/overview.js')
 
