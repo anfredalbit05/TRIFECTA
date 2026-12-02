@@ -1022,6 +1022,12 @@ body.tf-app {
     background: transparent !important;
 }
 
+/* Tables that intentionally use a filled primary header keep white column labels. */
+table thead.text-white th {
+    color: #ffffff !important;
+    border-bottom-color: rgba(255, 255, 255, .22) !important;
+}
+
 .ws-panel table tbody tr,
 .masterlist-main-card table tbody tr,
 .post-main-card table tbody tr,
