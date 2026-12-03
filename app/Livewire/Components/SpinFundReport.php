@@ -70,7 +70,7 @@ class SpinFundReport extends Component
         $service = app(SpinWheelService::class);
 
         $winners = $service->winnersOf($draw)
-            ->sortByDesc('spin_order')
+            ->sortByDesc('WinnerID')
             ->values();
 
         // Attach each winner's upline (users.uplineCode -> users.referralCode)
@@ -156,24 +156,25 @@ class SpinFundReport extends Component
             fputcsv($csv, []);
 
             fputcsv($csv, [
-                '#', 'Winner', 'Referral Code', 'Prize',
-                'Amount (PHP)', 'Qualifying Activations', 'Claim Status',
+                '#', 'Winner', 'Referral Code', 'Prize', 'Unit', 'Qty',
+                'Amount (PHP)', 'Claim Status',
                 'Date Drawn', 'Date Claimed', 'PK Ledger #',
             ]);
 
-            foreach ($winners as $winner) {
+            foreach ($winners as $index => $winner) {
                 fputcsv($csv, [
-                    $winner->spin_order,
+                    $index + 1,
                     trim(($winner->user->firstname ?? '').' '.($winner->user->lastname ?? ''))
                         ?: ($winner->user->username ?? 'Unknown'),
                     $winner->user->referralCode,
                     $winner->prize_name,
+                    $winner->prize_unit,
+                    max(1, (int) $winner->prize_qty),
                     number_format((float) $winner->prize_amount, 2, '.', ''),
-                    (int) $winner->qualified_invites,
-                    ($winner->ledger?->status ?? 'Pending') === 'Completed' ? 'Claimed' : 'Pending claim',
+                    $winner->status === 'Claimed' ? 'Claimed' : 'Unclaimed',
                     optional($winner->created_at)->format('M d, Y h:i A'),
-                    ($winner->ledger?->status ?? '') === 'Completed' && $winner->ledger?->updated_at
-                        ? $winner->ledger->updated_at->format('M d, Y h:i A')
+                    $winner->status === 'Claimed' && $winner->updated_at
+                        ? $winner->updated_at->format('M d, Y h:i A')
                         : '',
                     $winner->ledger?->TransactionID,
                 ]);

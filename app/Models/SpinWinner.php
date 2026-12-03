@@ -13,15 +13,17 @@ class SpinWinner extends Model
     protected $fillable = [
         'DrawID',
         'UserID',
-        'spin_order',
-        'qualified_invites',
         'prize_name',
+        'prize_unit',
         'prize_amount',
+        'prize_qty',
         'DrawnBy',
+        'status',
     ];
 
     protected $casts = [
         'prize_amount' => 'decimal:2',
+        'prize_qty' => 'integer',
     ];
 
     public function user()
@@ -42,16 +44,14 @@ class SpinWinner extends Model
     /**
      * The Pangkabuhayan expense booked for this prize (Source 'PK', negative
      * amount) — linked only through the ledger's DrawID + RefID, never stored
-     * here. SpinWheelService::winnersOf() attaches it by spin order; its
-     * status is the claim state: Pending until the prize is tagged as
-     * claimed, then Completed.
+     * here. SpinWheelService::winnersOf() attaches it by win order; the claim
+     * state itself lives on this row's `status` column.
      */
     public function ledger()
     {
         return $this->hasOne(Ledger::class, 'DrawID', 'DrawID')
             ->where('Source', 'PK')
             ->where('RefID', (string) $this->UserID)
-            ->orderBy('TransactionID')
-            ->skip(max(0, (int) $this->spin_order - 1));
+            ->orderBy('TransactionID');
     }
 }

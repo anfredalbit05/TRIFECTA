@@ -15,7 +15,7 @@ use LogicException;
 use Tests\TestCase;
 
 /**
- * Disburstment ↔ ledgers mirror contract:
+ * Disbursement ↔ ledgers mirror contract:
  *
  * ONE ledger row per fee fund (Source 'DB', RefID = FeeID):
  *   mirror amount  = -(total non-void disbursements of the fund)

@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Disbursement;
 use App\Models\Ledger;
+use App\Models\MembershipFee;
 use App\Models\Setting;
 use App\Models\SpinDraw;
+use App\Models\SpinPrize;
 use App\Models\SpinWinner;
 use App\Models\User;
 use Carbon\Carbon;
@@ -22,7 +25,8 @@ use RuntimeException;
  *    setting, 1–28, editable before a cycle's first spin) and covers the
  *    window from that day of the previous month up to the day before the
  *    draw (e.g. the September 19 draw covers August 19 – September 18).
- *  - The prize pool is the Pangkabuhayan (FEE004) collection inside that window.
+ *  - The prize pool is the Pangkabuhayan membership-fee collection inside
+ *    that window.
  *  - Number of winners = floor(pool ÷ prize amount), e.g. ₱11,350 ÷ ₱275 = 41.
  *  - Only members with RoleID 5, 6, 7 or 8 qualify, and only when they
  *    actually invited at least one downline whose Pangkabuhayan share was
@@ -63,26 +67,25 @@ class SpinWheelService
         return filter_var($value, FILTER_VALIDATE_BOOLEAN);
     }
 
-    /** Membership fee row that represents the Pangkabuhayan share. */
-    public const PANGKABUHAYAN_FEE_ID = 'FEE004';
-
-    /*
-     * Legacy settings (kept for reference — the prize is now derived from the
-     * kilos × ₱/kilo settings below, which keeps the rice price dynamic).
+    /**
+     * Fallback membership-fee code for the Pangkabuhayan share. The lookup
+     * prefers the fee actually named "Pangkabuhayan" (see
+     * pangkabuhayanFeeId()) because the codes are business data.
      */
-    public const PRIZE_NAME_SETTING = 'spin_prize_name';
+    public const PANGKABUHAYAN_FEE_ID = 'FEE005';
 
-    public const PRIZE_AMOUNT_SETTING = 'spin_prize_amount';
+    /**
+     * The membership fee that funds the wheel and absorbs its prize payouts.
+     * Resolved by name so an install with different fee codes still works.
+     */
+    public function pangkabuhayanFeeId(): string
+    {
+        $feeId = MembershipFee::query()
+            ->whereRaw('LOWER(TRIM(COALESCE(FeeName, \'\'))) = ?', ['pangkabuhayan'])
+            ->value('FeeID');
 
-    /** Kilos of rice per prize — the dynamic half of the prize value. */
-    public const PRIZE_KILOS_SETTING = 'spin_prize_kilos';
-
-    /** Market price of one kilo of rice — the other dynamic half. */
-    public const PRIZE_PRICE_PER_KILO_SETTING = 'spin_prize_price_per_kilo';
-
-    public const DEFAULT_PRIZE_KILOS = 5.0;
-
-    public const DEFAULT_PRIZE_PRICE_PER_KILO = 55.00;
+        return filled($feeId) ? (string) $feeId : self::PANGKABUHAYAN_FEE_ID;
+    }
 
     public const CLAIM_INSTRUCTIONS_SETTING = 'spin_claim_instructions';
 
@@ -97,10 +100,6 @@ class SpinWheelService
      * plain member accounts — never gets a segment.
      */
     public const ELIGIBLE_ROLE_IDS = [5, 6, 7, 8];
-
-    public const DEFAULT_PRIZE_NAME = '5 kls Rice';
-
-    public const DEFAULT_PRIZE_AMOUNT = 275.00;
 
     /*     * How many past cycles the modal offers in its month selector. */
     public const RECENT_CYCLES = 6;
@@ -171,56 +170,48 @@ class SpinWheelService
         return $number.$suffix;
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | Prize stock (spin_prizes)
+    |--------------------------------------------------------------------------
+    */
+
+    /** The whole prize catalogue, ordered the way it is administered. */
+    public function prizes(): Collection
+    {
+        return SpinPrize::orderBy('category')->orderBy('name')->get();
+    }
+
+    /** Prizes that can still be won: active and with stock left. */
+    public function availablePrizes(): Collection
+    {
+        return SpinPrize::query()
+            ->where('status', 'Active')
+            ->where('qty', '>', 0)
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get();
+    }
+
     /**
-     * The prize, derived from two dynamic inputs the admins edit as the rice
-     * market moves: kilos per prize × price per kilo. The amount is computed
-     * (never stored), so changing the market price re-prices the next cycle
-     * while past draws keep the prize snapshotted on their spin_draws row.
-     *
-     * @return array{name: string, amount: float, kilos: float, price_per_kilo: float}
+     * Units left on the shelf. This is the number of spins the wheel still
+     * has to make for the prize table — one unit per winner.
      */
-    public function prizeConfig(): array
+    public function prizeStock(): int
     {
-        $kilos = Setting::where('name', self::PRIZE_KILOS_SETTING)->value('value');
-        $perKilo = Setting::where('name', self::PRIZE_PRICE_PER_KILO_SETTING)->value('value');
-
-        $kilos = is_numeric($kilos) && (float) $kilos > 0
-            ? (float) $kilos
-            : self::DEFAULT_PRIZE_KILOS;
-
-        $perKilo = is_numeric($perKilo) && (float) $perKilo > 0
-            ? (float) $perKilo
-            : self::DEFAULT_PRIZE_PRICE_PER_KILO;
-
-        $amount = round($kilos * $perKilo, 2);
-
-        return [
-            'name' => self::formatPrizeName($kilos),
-            'amount' => $amount > 0 ? $amount : self::DEFAULT_PRIZE_AMOUNT,
-            'kilos' => $kilos,
-            'price_per_kilo' => $perKilo,
-        ];
+        return (int) SpinPrize::query()
+            ->where('status', 'Active')
+            ->where('qty', '>', 0)
+            ->sum('qty');
     }
 
-    public function savePrizeConfig(float $kilos, float $pricePerKilo): void
+    /** Money value of the stock still on the shelf. */
+    public function prizeStockValue(): float
     {
-        Setting::updateOrCreate(
-            ['name' => self::PRIZE_KILOS_SETTING],
-            ['value' => (string) round(max(0.01, $kilos), 2)]
-        );
-
-        Setting::updateOrCreate(
-            ['name' => self::PRIZE_PRICE_PER_KILO_SETTING],
-            ['value' => (string) round(max(0.01, $pricePerKilo), 2)]
-        );
-    }
-
-    /** Prize label from the kilos setting, e.g. "5 kls Rice". */
-    public static function formatPrizeName(float $kilos): string
-    {
-        $kilos = rtrim(rtrim((string) round($kilos, 2), '0'), '.');
-
-        return $kilos.' kls Rice';
+        return round((float) SpinPrize::query()
+            ->where('status', 'Active')
+            ->where('qty', '>', 0)
+            ->sum(DB::raw('qty * price_per_unit')), 2);
     }
 
     /**
@@ -367,7 +358,7 @@ class SpinWheelService
     {
         return (float) DB::table('ledgers')
             ->where('Source', 'MF')
-            ->where('RefID', self::PANGKABUHAYAN_FEE_ID)
+            ->where('RefID', $this->pangkabuhayanFeeId())
             ->where('status', 'Completed')
             ->whereBetween('created_at', [$start, $end])
             ->sum('amount');
@@ -398,7 +389,7 @@ class SpinWheelService
             ->join('activations as a', 'a.ActivationID', '=', 'l.ActivationID')
             ->join('users as u', 'u.referralCode', '=', 'a.upline_code')
             ->where('l.Source', 'MF')
-            ->where('l.RefID', self::PANGKABUHAYAN_FEE_ID)
+            ->where('l.RefID', $this->pangkabuhayanFeeId())
             ->where('l.status', 'Completed')
             ->whereBetween('l.created_at', [$start, $end])
             ->whereColumn('a.UserID', '!=', 'u.UserID') // ignore self-referrals
@@ -436,15 +427,58 @@ class SpinWheelService
     }
 
     /**
-     * Winners allowed for a pool: pool ÷ prize, rounded down.
+     * How many winners a cycle hands out — the number the administrator set
+     * on the draw itself (`spin_draws.winners_count`).
      */
-    public function winnersTarget(float $poolTotal, float $prizeAmount): int
+    public function drawTarget(SpinDraw $draw): int
     {
-        if ($prizeAmount <= 0) {
-            return 0;
+        return max(0, (int) $draw->winners_count);
+    }
+
+    /**
+     * Store the cycle's setup: the draw date (which fixes the Pangkabuhayan
+     * window), how many winners it gives away and its budget total.
+     *
+     * Only allowed before the first spin — once a prize is out the door the
+     * cycle's shape is history.
+     */
+    public function saveDrawSetup(
+        SpinDraw $draw,
+        CarbonInterface $drawDate,
+        int $winners,
+        float $budgetTotal
+    ): SpinDraw {
+        if (SpinWinner::where('DrawID', $draw->DrawID)->exists()) {
+            throw new RuntimeException(
+                'The draw setup can no longer be changed once the cycle has started spinning.'
+            );
         }
 
-        return (int) floor($poolTotal / $prizeAmount);
+        $drawDate = $drawDate->copy()->startOfDay();
+
+        $conflict = SpinDraw::query()
+            ->where('draw_date', $drawDate->toDateString())
+            ->whereKeyNot($draw->DrawID)
+            ->first();
+
+        if ($conflict) {
+            throw new RuntimeException(
+                'A draw already exists on '.$drawDate->format('M j, Y').'. Pick another date.'
+            );
+        }
+
+        [$start, $end] = $this->periodFor($drawDate);
+
+        $draw->forceFill([
+            'draw_date' => $drawDate->toDateString(),
+            'period_start' => $start->toDateString(),
+            'period_end' => $end->toDateString(),
+            'winners_count' => max(1, $winners),
+            'pangkabuhayan_total' => max(0, round($budgetTotal, 2)),
+            'status' => 'Pending',
+        ])->save();
+
+        return $draw;
     }
 
     /*
@@ -454,15 +488,14 @@ class SpinWheelService
     */
 
     /**
-     * Get (or create) the draw row for a cycle. While a cycle has no winners
-     * yet its snapshot is refreshed, so editing the prize before the first
-     * spin recalculates the number of winners.
+     * Get (or create) the draw row for a cycle. The prizes live in
+     * `spin_prizes`, so a draw only snapshots the Pangkabuhayan window it
+     * covers — what is given away comes from the shelf at spin time.
      */
     public function ensureDraw(CarbonInterface $drawDate, bool $refreshSnapshot = true): SpinDraw
     {
         $drawDate = $drawDate->copy()->startOfDay();
         [$start, $end] = $this->periodFor($drawDate);
-        $prize = $this->prizeConfig();
 
         $draw = SpinDraw::firstOrNew(['draw_date' => $drawDate->toDateString()]);
 
@@ -471,18 +504,8 @@ class SpinWheelService
                 'period_start' => $start->toDateString(),
                 'period_end' => $end->toDateString(),
                 'pangkabuhayan_total' => $this->pangkabuhayanTotal($start, $end),
-                'prize_name' => $prize['name'],
-                'prize_amount' => $prize['amount'],
-                'allow_repeat_winners' => false,
-                'status' => 'Open',
-            ]);
-
-            $draw->winners_target = $this->winnersTarget(
-                (float) $draw->pangkabuhayan_total,
-                (float) $draw->prize_amount
-            );
-
-            $draw->save();
+                'status' => 'Pending',
+            ])->save();
 
             return $draw;
         }
@@ -490,20 +513,13 @@ class SpinWheelService
         $hasWinners = SpinWinner::where('DrawID', $draw->DrawID)->exists();
 
         if ($refreshSnapshot && ! $hasWinners) {
+            // The window follows the draw date, but the budget total is set by
+            // the administrator — never overwrite it with the window's
+            // collections while a cycle is still open.
             $draw->forceFill([
                 'period_start' => $start->toDateString(),
                 'period_end' => $end->toDateString(),
-                'pangkabuhayan_total' => $this->pangkabuhayanTotal($start, $end),
-                'prize_name' => $prize['name'],
-                'prize_amount' => $prize['amount'],
-            ]);
-
-            $draw->winners_target = $this->winnersTarget(
-                (float) $draw->pangkabuhayan_total,
-                (float) $draw->prize_amount
-            );
-
-            $draw->save();
+            ])->save();
         }
 
         return $draw;
@@ -536,7 +552,7 @@ class SpinWheelService
     {
         $winners = SpinWinner::with('user')
             ->where('DrawID', $draw->DrawID)
-            ->orderBy('spin_order')
+            ->orderBy('WinnerID')
             ->get();
 
         $ledgers = $this->prizeLedgersByMember($draw);
@@ -549,15 +565,16 @@ class SpinWheelService
     }
 
     /**
-     * Winner slots still available. Since each member wins at most once per
-     * cycle, the slots can never exceed the members still on the wheel.
+     * Winner slots still available: the number of winners the cycle planned
+     * that have not been drawn yet, capped by the members still on the wheel
+     * (a member wins once a cycle) and by the prize units on the shelf.
      */
     public function remainingSlots(SpinDraw $draw): int
     {
         $drawn = SpinWinner::where('DrawID', $draw->DrawID)->count();
-        $target = min((int) $draw->winners_target, $this->wheelMembers($draw)->count() + $drawn);
+        $planned = max(0, $this->drawTarget($draw) - $drawn);
 
-        return max(0, $target - $drawn);
+        return max(0, min($planned, $this->prizeStock(), $this->wheelMembers($draw)->count()));
     }
 
     /*
@@ -590,30 +607,54 @@ class SpinWheelService
                 throw new RuntimeException('There are no eligible members left on the wheel.');
             }
 
+            // Prizes still on the shelf, locked for this draw. Every unit is a
+            // slot in the bag, so a prize with more stock is more likely to
+            // come out — exactly like a real raffle drum.
+            $prizes = $this->availablePrizes();
+
+            if ($prizes->isEmpty()) {
+                throw new RuntimeException('There are no prizes left to give away. Add stock under Spin the Wheel prizes.');
+            }
+
+            $pick = random_int(0, max(0, (int) $prizes->sum('qty') - 1));
+            $prize = $prizes->first();
+
+            foreach ($prizes as $candidate) {
+                if ($pick < (int) $candidate->qty) {
+                    $prize = $candidate;
+                    break;
+                }
+
+                $pick -= (int) $candidate->qty;
+            }
+
             $index = random_int(0, $pool->count() - 1);
             $picked = $pool[$index];
 
-            $draw->loadCount('winners');
+            // `winners_count` is the cycle's planned number, so count the
+            // drawn rows separately instead of aliasing the relation onto it.
+            $drawnBefore = SpinWinner::where('DrawID', $draw->DrawID)->count();
 
             $winner = SpinWinner::create([
                 'DrawID' => $draw->DrawID,
                 'UserID' => $picked['user']->UserID,
-                'spin_order' => ((int) $draw->winners_count) + 1,
-                'qualified_invites' => $picked['invites'],
-                'prize_name' => $draw->prize_name,
-                'prize_amount' => $draw->prize_amount,
+                'prize_name' => $prize->name,
+                'prize_unit' => $prize->unit,
+                'prize_amount' => $prize->price_per_unit,
+                'prize_qty' => 1,
                 'DrawnBy' => $drawnBy,
+                'status' => 'Unclaimed',
             ]);
+
+            // One unit left the shelf for this winner.
+            $prize->decrement('qty');
 
             // Book the prize as a Pangkabuhayan expense straight away, so the
             // cost of the draw is on the books from the moment it is drawn.
             $this->bookPrize($draw, $winner);
 
             if ($this->remainingSlots($draw->fresh()) <= 0) {
-                $draw->forceFill([
-                    'status' => 'Completed',
-                    'completed_at' => now(),
-                ])->save();
+                $draw->forceFill(['status' => 'Completed'])->save();
             }
 
             return [
@@ -624,9 +665,11 @@ class SpinWheelService
                     'UserID' => $picked['user']->UserID,
                     'name' => $this->displayName($picked['user']),
                     'invites' => $picked['invites'],
-                    'prize_name' => (string) $draw->prize_name,
-                    'prize_amount' => (float) $draw->prize_amount,
-                    'spin_order' => $winner->spin_order,
+                    'prize_name' => (string) $winner->prize_name,
+                    'prize_unit' => (string) $winner->prize_unit,
+                    'prize_amount' => (float) $winner->prize_amount,
+                    'prize_qty' => (int) $winner->prize_qty,
+                    'spin_order' => $drawnBefore + 1,
                 ],
             ];
         });
@@ -647,7 +690,7 @@ class SpinWheelService
      */
     private function bookPrize(SpinDraw $draw, SpinWinner $winner): Ledger
     {
-        return Ledger::create([
+        $ledger = Ledger::create([
             'RefID' => (string) $winner->UserID,
             'amount' => -abs((float) $winner->prize_amount),
             'Source' => self::PRIZE_LEDGER_SOURCE,
@@ -655,6 +698,36 @@ class SpinWheelService
             'ActivationID' => null,
             'status' => 'Pending',
         ]);
+
+        // The prize is also a real payout, so it is recorded in the
+        // Disbursement tab against the Pangkabuhayan fund.
+        $this->bookPrizeDisbursement($draw, $winner);
+
+        return $ledger;
+    }
+
+    /**
+     * Record the prize as a Pangkabuhayan disbursement (Unposted), linked to
+     * the winner. It deducts from the Pangkabuhayan fund on the Disbursement
+     * tab and becomes Posted when the prize is tagged as claimed.
+     */
+    private function bookPrizeDisbursement(SpinDraw $draw, SpinWinner $winner): Disbursement
+    {
+        $member = $winner->user ?: User::find($winner->UserID);
+
+        return Disbursement::firstOrCreate(
+            ['WinnerID' => $winner->WinnerID],
+            [
+                'FeeID' => $this->pangkabuhayanFeeId(),
+                'amount' => round(abs((float) $winner->prize_amount), 2),
+                'remarks' => 'Spin the Wheel — '.$winner->prize_name
+                    .' ('.max(1, (int) $winner->prize_qty).' '.($winner->prize_unit ?: 'unit').')'
+                    .' for '.$this->displayName($member)
+                    .' · draw '.$draw->draw_date->format('M j, Y'),
+                'CreatedBy' => $winner->DrawnBy,
+                'status' => 0,
+            ]
+        );
     }
 
     /**
@@ -672,7 +745,6 @@ class SpinWheelService
     {
         return (bool) DB::transaction(function () use ($draw) {
             $last = SpinWinner::where('DrawID', $draw->DrawID)
-                ->orderByDesc('spin_order')
                 ->orderByDesc('WinnerID')
                 ->lockForUpdate()
                 ->first();
@@ -681,25 +753,32 @@ class SpinWheelService
                 return false;
             }
 
+            if ((string) $last->status === 'Claimed') {
+                throw new RuntimeException(
+                    'That prize is already tagged as claimed, so the spin can no longer be undone. '
+                    .'Set the winner back to Unclaimed first if this was a mistake.'
+                );
+            }
+
             $ledger = $this->prizeLedgerFor(
                 $this->prizeLedgersByMember($draw, true),
                 $last
             );
 
-            if ($ledger && $ledger->status === 'Completed') {
-                throw new RuntimeException(
-                    'That prize is already tagged as claimed, so the spin can no longer be undone. '
-                    .'Set its ledger entry back to Pending first if this was a mistake.'
-                );
-            }
-
             $ledger?->delete();
+
+            // Withdraw the still-unposted Pangkabuhayan payout.
+            Disbursement::where('WinnerID', $last->WinnerID)
+                ->where('status', 0)
+                ->delete();
+
+            // Put the unit back on the shelf.
+            $prize = SpinPrize::where('name', $last->prize_name)->first();
+            $prize?->increment('qty', max(1, (int) $last->prize_qty));
+
             $last->delete();
 
-            $draw->forceFill([
-                'status' => 'Open',
-                'completed_at' => null,
-            ])->save();
+            $draw->forceFill(['status' => 'Pending'])->save();
 
             return true;
         });
@@ -733,16 +812,21 @@ class SpinWheelService
                 ];
             }
 
-            $ledger = $this->ledgerForWinner($draw, $winner);
-
-            if ($ledger->status === 'Completed') {
+            if ((string) $winner->status === 'Claimed') {
                 return [
                     'ok' => false,
                     'message' => $this->displayName($winner->user).' was already tagged as claimed.',
                 ];
             }
 
+            $winner->forceFill(['status' => 'Claimed'])->save();
+
+            $ledger = $this->ledgerForWinner($draw, $winner);
             $ledger->forceFill(['status' => 'Completed'])->save();
+
+            // Post the Pangkabuhayan payout on the Disbursement tab.
+            Disbursement::where('WinnerID', $winner->WinnerID)
+                ->update(['status' => 1, 'updated_at' => now()]);
 
             return [
                 'ok' => true,
@@ -826,7 +910,7 @@ class SpinWheelService
         return SpinWinner::query()
             ->where('DrawID', $winner->DrawID)
             ->where('UserID', $winner->UserID)
-            ->where('spin_order', '<', $winner->spin_order)
+            ->where('WinnerID', '<', $winner->WinnerID)
             ->count();
     }
 
@@ -858,9 +942,8 @@ class SpinWheelService
     {
         $drawn = SpinWinner::where('DrawID', $draw->DrawID)->count();
 
-        $claimed = Ledger::where('DrawID', $draw->DrawID)
-            ->where('Source', self::PRIZE_LEDGER_SOURCE)
-            ->where('status', 'Completed')
+        $claimed = SpinWinner::where('DrawID', $draw->DrawID)
+            ->where('status', 'Claimed')
             ->count();
 
         return [
@@ -886,20 +969,37 @@ class SpinWheelService
 
         $next = $this->nextDrawDate();
 
+        $claimedAmount = round((float) SpinWinner::where('DrawID', $draw->DrawID)
+            ->where('status', 'Claimed')
+            ->sum('prize_amount'), 2);
+
+        $pendingAmount = round((float) SpinWinner::where('DrawID', $draw->DrawID)
+            ->where('status', '!=', 'Claimed')
+            ->sum('prize_amount'), 2);
+
         return [
             'draw_date' => $draw->draw_date->copy(),
             'period_start' => $draw->period_start->copy(),
             'period_end' => $draw->period_end->copy(),
             'pangkabuhayan_total' => (float) $draw->pangkabuhayan_total,
-            'prize_name' => (string) $draw->prize_name,
-            'prize_amount' => (float) $draw->prize_amount,
-            'winners_target' => (int) $draw->winners_target,
+            'prize_stock' => $this->prizeStock(),
+            'prize_stock_value' => $this->prizeStockValue(),
+            'prizes' => $this->availablePrizes()->map(fn (SpinPrize $prize) => [
+                'id' => (int) $prize->SpinPrizeID,
+                'name' => (string) $prize->name,
+                'category' => (string) $prize->category,
+                'unit' => (string) $prize->unit,
+                'price' => (float) $prize->price_per_unit,
+                'qty' => (int) $prize->qty,
+            ])->values()->all(),
+            'winners_target' => $this->drawTarget($draw),
             'winners_count' => $drawn,
+            'winners_planned' => $this->drawTarget($draw),
             'claimed_count' => $claim['claimed'],
             'pending_count' => $claim['pending'],
             'claim_costs' => [
-                'claimed' => round($claim['claimed'] * (float) $draw->prize_amount, 2),
-                'pending' => round($claim['pending'] * (float) $draw->prize_amount, 2),
+                'claimed' => $claimedAmount,
+                'pending' => $pendingAmount,
             ],
             'remaining_slots' => $this->remainingSlots($draw),
             'eligible_count' => $eligible->count(),
@@ -930,7 +1030,7 @@ class SpinWheelService
      */
     public function fundReport(): array
     {
-        $draws = SpinDraw::withCount('winners')
+        $draws = SpinDraw::query()
             ->orderByDesc('draw_date')
             ->get();
 
@@ -946,17 +1046,28 @@ class SpinWheelService
 
             $collected = round((float) $draw->pangkabuhayan_total, 2);
 
+            $prizes = SpinWinner::where('DrawID', $draw->DrawID)
+                ->selectRaw('prize_name, COUNT(*) as wins, SUM(prize_qty) as units')
+                ->groupBy('prize_name')
+                ->orderBy('prize_name')
+                ->get()
+                ->map(fn ($prize) => [
+                    'name' => (string) $prize->prize_name,
+                    'wins' => (int) $prize->wins,
+                    'units' => (int) $prize->units,
+                ])
+                ->values();
+
             return [
                 'draw_id' => (int) $draw->DrawID,
                 'draw_date' => $draw->draw_date->copy(),
                 'period_label' => $draw->period_start->copy()->format('M j')
                     .' – '.$draw->period_end->copy()->format('M j, Y'),
                 'status' => (string) $draw->status,
-                'prize_name' => (string) $draw->prize_name,
-                'prize_amount' => (float) $draw->prize_amount,
                 'collected' => $collected,
-                'winners_target' => (int) $draw->winners_target,
-                'winners_drawn' => (int) $draw->winners_count,
+                'prizes' => $prizes,
+                'winners_target' => (int) $draw->winners_count,
+                'winners_drawn' => SpinWinner::where('DrawID', $draw->DrawID)->count(),
                 'booked' => round(abs($claimed) + abs($pending), 2),
                 'claimed' => round(abs($claimed), 2),
                 'pending' => round(abs($pending), 2),
@@ -1012,7 +1123,7 @@ class SpinWheelService
     {
         $winners = SpinWinner::with(['user', 'draw'])
             ->orderByDesc('DrawID')
-            ->orderBy('spin_order')
+            ->orderBy('WinnerID')
             ->get();
 
         if ($winners->isEmpty()) {

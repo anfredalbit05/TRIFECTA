@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Every winner produced by a Spin the Wheel cycle.
+     * Every winner produced by a Spin the Wheel cycle — one row per prize
+     * unit handed out.
      *
      * UserID / DrawnBy are intentionally plain indexed columns (no foreign
      * keys): users can be hard-deleted from the masterlist and a deleted
@@ -25,14 +26,18 @@ return new class extends Migration
             $table->unsignedBigInteger('DrawID');
             $table->unsignedBigInteger('UserID');
 
-            $table->unsignedInteger('spin_order');
-            $table->unsignedInteger('qualified_invites')->default(0);
-
-            // Prize snapshot at the moment of the win.
+            // Prize snapshot at the moment of the win, taken from
+            // `spin_prizes` (name, unit, price and how many units given).
             $table->string('prize_name')->nullable();
+            $table->string('prize_unit', 50)->nullable();
             $table->decimal('prize_amount', 12, 2)->nullable();
+            $table->unsignedInteger('prize_qty')->default(1);
 
             $table->unsignedBigInteger('DrawnBy')->nullable();
+
+            // Release state of the prize: Unclaimed until it is handed over
+            // (the Pangkabuhayan disbursement is posted on claim).
+            $table->enum('status', ['Unclaimed', 'Claimed'])->default('Unclaimed');
 
             $table->timestamps();
 
@@ -41,7 +46,9 @@ return new class extends Migration
                 ->on('spin_draws')
                 ->cascadeOnDelete();
 
-            $table->index(['DrawID', 'spin_order']);
+            // Index name kept from the first version of the table so an
+            // existing database and a fresh install match.
+            $table->index('DrawID', 'spin_winners_drawid_spin_order_index');
             $table->index('UserID');
         });
     }

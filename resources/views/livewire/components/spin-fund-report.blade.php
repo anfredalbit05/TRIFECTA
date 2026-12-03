@@ -115,8 +115,14 @@
                             ₱{{ number_format($row['collected'], 2) }}
                         </td>
                         <td class="px-4 py-3 text-gray-600">
-                            {{ $row['prize_name'] }}
-                            <span class="text-gray-500">· ₱{{ number_format($row['prize_amount'], 2) }}</span>
+                            @forelse ($row['prizes'] as $prize)
+                                <span class="block">
+                                    {{ $prize['name'] }}
+                                    <span class="text-gray-500">×{{ $prize['units'] }}</span>
+                                </span>
+                            @empty
+                                <span class="text-gray-500">—</span>
+                            @endforelse
                         </td>
                         <td class="px-4 py-3 text-center text-gray-600">
                             {{ $row['winners_drawn'] }} / {{ $row['winners_target'] }}
@@ -259,7 +265,7 @@
                                         <th class="px-3 py-2">Winner</th>
                                         <th class="px-3 py-2">Agent</th>
                                         <th class="px-3 py-2">Prize</th>
-                                        <th class="px-3 py-2 text-center">Invites</th>
+                                        <th class="px-3 py-2 text-center">Qty</th>
                                         <th class="px-3 py-2">Drawn</th>
                                         <th class="px-3 py-2">Claim</th>
                                     </tr>
@@ -267,7 +273,7 @@
                                 <tbody class="divide-y divide-gray-100">
                                     @foreach ($this->viewingWinners as $winner)
                                         <tr>
-                                            <td class="px-3 py-2 font-bold text-[var(--color-primary)]">{{ $winner->spin_order }}</td>
+                                            <td class="px-3 py-2 font-bold text-[var(--color-primary)]">{{ $loop->iteration }}</td>
                                             <td class="px-3 py-2">
                                                 <span class="block font-bold text-gray-800">
                                                     {{ trim(($winner->user->firstname ?? '').' '.($winner->user->lastname ?? '')) ?: ($winner->user->username ?? 'Unknown') }}
@@ -286,19 +292,21 @@
                                                     ₱{{ number_format($winner->prize_amount, 2) }}
                                                 </span>
                                             </td>
-                                            <td class="px-3 py-2 text-center">{{ $winner->qualified_invites }}</td>
+                                            <td class="px-3 py-2 text-center">
+                                                {{ max(1, (int) $winner->prize_qty) }} {{ $winner->prize_unit }}
+                                            </td>
                                             <td class="px-3 py-2 text-gray-500">{{ $winner->created_at?->format('M j, Y g:i A') }}</td>
                                             <td class="px-3 py-2">
-                                                @if (($winner->ledger?->status ?? 'Pending') === 'Completed')
+                                                @if ($winner->status === 'Claimed')
                                                     <span class="inline-flex items-center gap-1 rounded-full bg-[var(--color-gold-tint)] px-2 py-0.5 text-[9px] font-bold text-[var(--color-gold-darker)]">
                                                         ✅ Claimed
-                                                        @if ($winner->ledger?->updated_at)
-                                                            · {{ $winner->ledger->updated_at->format('M j, Y') }}
+                                                        @if ($winner->updated_at)
+                                                            · {{ $winner->updated_at->format('M j, Y') }}
                                                         @endif
                                                     </span>
                                                 @else
                                                     <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700">
-                                                        ⏳ Pending claim
+                                                        ⏳ Unclaimed
                                                     </span>
                                                 @endif
                                                 @if ($winner->ledger)
@@ -376,7 +384,7 @@
                         <th class="border border-slate-900 p-1">Referral Code</th>
                         <th class="border border-slate-900 p-1">Prize</th>
                         <th class="border border-slate-900 p-1">Amount</th>
-                        <th class="border border-slate-900 p-1">Qualifying Activations</th>
+                        <th class="border border-slate-900 p-1">Qty / Unit</th>
                         <th class="border border-slate-900 p-1">Claim Status</th>
                         <th class="border border-slate-900 p-1">Date Drawn</th>
                     </tr>
@@ -384,13 +392,13 @@
                 <tbody>
                     @forelse ($this->viewingWinners as $winner)
                         <tr>
-                            <td class="border border-slate-900 p-1 text-center">{{ $winner->spin_order }}</td>
+                            <td class="border border-slate-900 p-1 text-center">{{ $loop->iteration }}</td>
                             <td class="border border-slate-900 p-1">{{ trim(($winner->user->firstname ?? '').' '.($winner->user->lastname ?? '')) ?: ($winner->user->username ?? 'Unknown') }}</td>
                             <td class="border border-slate-900 p-1 text-center">{{ $winner->user->referralCode }}</td>
                             <td class="border border-slate-900 p-1">{{ $winner->prize_name }}</td>
                             <td class="border border-slate-900 p-1 text-right">₱{{ number_format($winner->prize_amount, 2) }}</td>
-                            <td class="border border-slate-900 p-1 text-center">{{ $winner->qualified_invites }}</td>
-                            <td class="border border-slate-900 p-1 text-center">{{ ($winner->ledger?->status ?? 'Pending') === 'Completed' ? 'Claimed' : 'Pending claim' }}</td>
+                            <td class="border border-slate-900 p-1 text-center">{{ max(1, (int) $winner->prize_qty) }} {{ $winner->prize_unit }}</td>
+                            <td class="border border-slate-900 p-1 text-center">{{ $winner->status === 'Claimed' ? 'Claimed' : 'Unclaimed' }}</td>
                             <td class="border border-slate-900 p-1 text-center">{{ $winner->created_at?->format('M d, Y h:i A') }}</td>
                         </tr>
                     @empty

@@ -15,12 +15,8 @@ class SpinDraw extends Model
         'period_start',
         'period_end',
         'pangkabuhayan_total',
-        'prize_name',
-        'prize_amount',
-        'winners_target',
-        'allow_repeat_winners',
+        'winners_count',
         'status',
-        'completed_at',
         'AnnouncementID',
     ];
 
@@ -29,9 +25,7 @@ class SpinDraw extends Model
         'period_start' => 'date',
         'period_end' => 'date',
         'pangkabuhayan_total' => 'decimal:2',
-        'prize_amount' => 'decimal:2',
-        'allow_repeat_winners' => 'boolean',
-        'completed_at' => 'datetime',
+        'winners_count' => 'integer',
     ];
 
     /*
@@ -43,7 +37,7 @@ class SpinDraw extends Model
     public function winners()
     {
         return $this->hasMany(SpinWinner::class, 'DrawID', 'DrawID')
-            ->orderBy('spin_order');
+            ->orderBy('WinnerID');
     }
 
     /*

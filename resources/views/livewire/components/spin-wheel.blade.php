@@ -58,12 +58,16 @@
                 <dd>{{ $summary['draw_label'] ?? '—' }}</dd>
             </div>
             <div>
-                <dt>Collected pool</dt>
+                <dt>Budget total</dt>
                 <dd>₱{{ number_format($summary['pangkabuhayan_total'] ?? 0, 2) }}</dd>
             </div>
             <div>
-                <dt>Prize</dt>
-                <dd>{{ $summary['prize_name'] ?? '—' }}</dd>
+                <dt>Winners</dt>
+                <dd>{{ $summary['winners_count'] ?? 0 }} / {{ $summary['winners_target'] ?? 0 }}</dd>
+            </div>
+            <div>
+                <dt>Prize stock</dt>
+                <dd>{{ $summary['prize_stock'] ?? 0 }} unit(s)</dd>
             </div>
         </dl>
     </header>
@@ -78,18 +82,31 @@
                 class="sw-cycle {{ $cycle['date'] === $drawDate ? 'is-active' : '' }}">
                 <strong>{{ $cycle['label'] }}</strong>
                 <span>
-                    ₱{{ number_format($cycle['collected'], 2) }}
+                    ₱{{ number_format($cycle['budget'], 2) }}
                     @if ($cycle['winners'] > 0)
-                        · {{ $cycle['winners'] }} drawn
+                        · {{ $cycle['winners'] }}/{{ $cycle['target'] }} drawn
                     @elseif ($cycle['is_current'])
                         · current
                     @endif
                 </span>
             </button>
         @empty
-            <p class="sw-cycles-empty">No cycle has collected Pangkabuhayan yet.</p>
+            <p class="sw-cycles-empty">No cycle yet — open one below.</p>
         @endforelse
     </nav>
+
+    @if ($canSpin)
+        <div class="sw-open-cycle">
+            <label>
+                <span>Open or create a cycle</span>
+                <input type="date" wire:model="newDrawDate">
+            </label>
+            <button type="button" wire:click="openCycle" wire:loading.attr="disabled" class="sw-btn sw-btn--ghost">
+                Open cycle
+            </button>
+            @error('newDrawDate')<small class="sw-error">{{ $message }}</small>@enderror
+        </div>
+    @endif
 
     <div class="sw-grid">
 
@@ -179,8 +196,8 @@
                     class="sw-reveal">
                     <span class="sw-reveal-flag">Winner</span>
                     <h3 x-text="$wire.lastWin?.name ?? ''"></h3>
-                    <p x-text="'Spin #' + ($wire.lastWin?.spin_order ?? '') + ' · ' + Number($wire.lastWin?.prize_amount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })"></p>
-                    <small x-text="($wire.lastWin?.invites ?? 0) + ' qualifying invite' + ((($wire.lastWin?.invites ?? 0) === 1) ? '' : 's')"></small>
+                    <p x-text="'Spin #' + ($wire.lastWin?.spin_order ?? '') + ' · ' + ($wire.lastWin?.prize_name ?? '')"></p>
+                    <small x-text="($wire.lastWin?.prize_qty ?? 1) + ' ' + (($wire.lastWin?.prize_unit) || 'unit') + ' · ₱' + Number($wire.lastWin?.prize_amount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })"></small>
                 </div>
             </div>
 
@@ -211,9 +228,9 @@
                     </button>
 
                     <p class="sw-note">
-                        {{ $summary['remaining_slots'] ?? 0 }} slot(s) left of {{ $summary['winners_target'] ?? 0 }} ·
-                        ₱{{ number_format($summary['pangkabuhayan_total'] ?? 0, 2) }} pool ÷
-                        ₱{{ number_format($summary['prize_amount'] ?? 0, 2) }} prize
+                        {{ $summary['remaining_slots'] ?? 0 }} of {{ $summary['winners_target'] ?? 0 }} winner(s) left ·
+                        {{ $summary['prize_stock'] ?? 0 }} prize unit(s) on the shelf
+                        worth ₱{{ number_format($summary['prize_stock_value'] ?? 0, 2) }}
                     </p>
                 @endif
             </div>
@@ -230,19 +247,23 @@
                         <h2>Cycle totals</h2>
                         <p>{{ $summary['draw_label'] ?? '—' }}</p>
                     </div>
-                    <span class="sw-chip {{ ($summary['status'] ?? 'Open') === 'Completed' ? 'is-gold' : '' }}">
-                        {{ $summary['status'] ?? 'Open' }}
+                    @php
+                        $cycleOpen = ($summary['status'] ?? 'Pending') !== 'Completed'
+                            || ($summary['remaining_slots'] ?? 0) > 0;
+                    @endphp
+                    <span class="sw-chip {{ $cycleOpen ? '' : 'is-gold' }}">
+                        {{ $cycleOpen ? 'Open' : 'Completed' }}
                     </span>
                 </div>
 
                 <dl class="sw-stats">
                     <div>
-                        <dt>Pool</dt>
+                        <dt>Budget total</dt>
                         <dd>₱{{ number_format($summary['pangkabuhayan_total'] ?? 0, 2) }}</dd>
                     </div>
                     <div>
-                        <dt>Prize amount</dt>
-                        <dd>₱{{ number_format($summary['prize_amount'] ?? 0, 2) }}</dd>
+                        <dt>Prize stock</dt>
+                        <dd>{{ $summary['prize_stock'] ?? 0 }} unit(s)</dd>
                     </div>
                     <div>
                         <dt>Winners</dt>
@@ -264,57 +285,96 @@
                 <section class="sw-card">
                     <div class="sw-card-head">
                         <div>
-                            <h2>Prize &amp; rules</h2>
+                            <h2>Draw setup</h2>
                             <p>{{ $this->derivedSchedule() }}</p>
                         </div>
                     </div>
 
                     @if (! ($summary['has_winners'] ?? false))
                         <div class="sw-form">
-                            <label class="sw-field">
-                                <span>Draw day (1–28)</span>
-                                <input type="number" min="1" max="28" step="1"
-                                    wire:model.live.debounce.300ms="drawDay">
-                                @error('drawDay')<small>{{ $message }}</small>@enderror
-                            </label>
-
                             <div class="sw-field-row">
                                 <label class="sw-field">
-                                    <span>Kilos per prize</span>
-                                    <input type="number" min="0.25" step="0.25"
-                                        wire:model.live.debounce.300ms="prizeKilos">
-                                    @error('prizeKilos')<small>{{ $message }}</small>@enderror
+                                    <span>Draw date</span>
+                                    <input type="date" wire:model.live.debounce.300ms="drawDateInput">
+                                    @error('drawDateInput')<small>{{ $message }}</small>@enderror
                                 </label>
                                 <label class="sw-field">
-                                    <span>₱ per kilo</span>
-                                    <input type="number" min="1" step="0.01"
-                                        wire:model.live.debounce.300ms="prizePerKilo">
-                                    @error('prizePerKilo')<small>{{ $message }}</small>@enderror
+                                    <span>How many winners</span>
+                                    <input type="number" min="1" max="1000" step="1"
+                                        wire:model.live.debounce.300ms="winnersCountInput">
+                                    @error('winnersCountInput')<small>{{ $message }}</small>@enderror
                                 </label>
                             </div>
 
+                            <label class="sw-field">
+                                <span>Budget total (₱)</span>
+                                <input type="number" min="0" step="0.01"
+                                    wire:model.live.debounce.300ms="budgetTotalInput">
+                                @error('budgetTotalInput')<small>{{ $message }}</small>@enderror
+                            </label>
+
                             <p class="sw-preview">
-                                <strong>{{ $this->derivedPrizeName() }}</strong>
-                                · {{ $this->derivedPrizeKilos() }} kls × ₱{{ number_format($this->derivedPerKilo(), 2) }}
-                                = <strong>₱{{ number_format($this->derivedAmount(), 2) }}</strong>
+                                <strong>{{ (int) ($summary['winners_target'] ?? 0) }} winner(s)</strong>
+                                · {{ $summary['prize_stock'] ?? 0 }} prize unit(s) on the shelf
                                 <span>
-                                    ₱{{ number_format($summary['pangkabuhayan_total'] ?? 0, 2) }} pool ÷
-                                    ₱{{ number_format($this->derivedAmount(), 2) }} = {{ $this->derivedTarget() }} winners
+                                    Covering {{ $summary['period_label'] ?? '—' }} ·
+                                    {{ $summary['eligible_count'] ?? 0 }} member(s) qualified
                                 </span>
                             </p>
 
                             <div class="sw-actions">
-                                <button type="button" wire:click="savePrize" wire:loading.attr="disabled" class="sw-btn">
-                                    Save prize
-                                </button>
-                                <button type="button" wire:click="saveDrawDay" wire:loading.attr="disabled" class="sw-btn sw-btn--ghost">
-                                    Save draw day
+                                <button type="button" wire:click="saveDrawSetup" wire:loading.attr="disabled" class="sw-btn">
+                                    Save draw setup
                                 </button>
                             </div>
                         </div>
                     @else
-                        <p class="sw-footnote">Prize settings are locked after the first winner is drawn.</p>
+                        <p class="sw-footnote">
+                            This cycle is already spinning, so its date, winners and budget are locked.
+                        </p>
                     @endif
+
+                    {{-- PRIZE STOCK — every unit is one spin (spin_prizes) --}}
+                    <div class="sw-prizes">
+                        <p class="sw-prizes-head">
+                            <span>Prizes on the shelf</span>
+                            <small>
+                                {{ $summary['prize_stock'] ?? 0 }} unit(s) ·
+                                ₱{{ number_format($summary['prize_stock_value'] ?? 0, 2) }} total
+                            </small>
+                        </p>
+
+                        @forelse ($summary['prizes'] ?? [] as $prize)
+                            <div class="sw-prize-row">
+                                <div>
+                                    <strong>{{ $prize['name'] }}</strong>
+                                    <small>
+                                        {{ $prize['category'] }} · {{ $prize['unit'] }}
+                                        · ₱{{ number_format($prize['price'], 2) }} each
+                                    </small>
+                                </div>
+                                <span class="sw-prize-qty">{{ $prize['qty'] }}</span>
+                            </div>
+                        @empty
+                            <p class="sw-note">
+                                No prize has stock left — add quantities to the Spin prizes table before spinning.
+                            </p>
+                        @endforelse
+                    </div>
+
+                    <details class="sw-details">
+                        <summary>Monthly draw day (1–28)</summary>
+
+                        <label class="sw-field">
+                            <span>Day the wheel is drawn</span>
+                            <input type="number" min="1" max="28" step="1"
+                                wire:model.live.debounce.300ms="drawDay">
+                            @error('drawDay')<small>{{ $message }}</small>@enderror
+                        </label>
+                        <button type="button" wire:click="saveDrawDay" wire:loading.attr="disabled" class="sw-btn sw-btn--ghost">
+                            Save draw day
+                        </button>
+                    </details>
 
                     <details class="sw-details">
                         <summary>Prize claim instructions</summary>
@@ -365,7 +425,7 @@
                             <th>Agent</th>
                             <th>Prize</th>
                             <th class="is-right">Amount</th>
-                            <th class="is-center">Invites</th>
+                            <th class="is-center">Qty</th>
                             <th>Drawn</th>
                             <th>Claim</th>
                             @if ($canSpin)<th class="is-right">Actions</th>@endif
@@ -389,7 +449,7 @@
                                 </td>
                                 <td>{{ $winner['prize_name'] }}</td>
                                 <td class="is-right">₱{{ number_format($winner['prize_amount'], 2) }}</td>
-                                <td class="is-center">{{ $winner['invites'] }}</td>
+                                <td class="is-center">{{ $winner['prize_qty'] }} {{ $winner['prize_unit'] }}</td>
                                 <td>{{ $winner['drawn_at'] }}</td>
                                 <td>
                                     @if (($winner['claim_status'] ?? 'Pending') === 'Completed')
@@ -439,10 +499,10 @@
         @if ($canSpin)
             <div class="sw-table-foot">
                 <p>
-                    Every winner is booked as a
-                    <strong>₱{{ number_format($summary['prize_amount'] ?? 0, 2) }}</strong>
-                    Pangkabuhayan expense (Source PK, RefID = member ID, DrawID = this cycle) and stays
-                    Pending until claimed. Claimed ₱{{ number_format($summary['claimed_cost'] ?? 0, 2) }} ·
+                    Every winner books the price of the prize they drew as a
+                    <strong>Pangkabuhayan expense</strong> (Source PK, RefID = member ID, DrawID = this cycle)
+                    and stays Unclaimed until released.
+                    Claimed ₱{{ number_format($summary['claimed_cost'] ?? 0, 2) }} ·
                     pending ₱{{ number_format($summary['pending_cost'] ?? 0, 2) }}.
                 </p>
 

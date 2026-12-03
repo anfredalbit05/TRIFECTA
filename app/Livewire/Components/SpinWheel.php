@@ -64,14 +64,20 @@ class SpinWheel extends Component
 
     public ?array $lastWin = null;
 
-    /** Rice kilos per prize — the prize value is kilos × ₱/kilo. */
-    public string $prizeKilos = '5';
-
-    /** Current market price per kilo of rice. */
-    public string $prizePerKilo = '55.00';
-
     /** Day of the month the wheel is drawn (1–28). */
     public string $drawDay = '19';
+
+    /** Y-m-d being edited in the cycle setup form. */
+    public string $drawDateInput = '';
+
+    /** Winners the displayed cycle plans to hand out. */
+    public string $winnersCountInput = '10';
+
+    /** Budget total of the displayed cycle. */
+    public string $budgetTotalInput = '0';
+
+    /** Y-m-d of a cycle the admin wants to open (create if missing). */
+    public string $newDrawDate = '';
 
     public string $claimInstructions = '';
 
@@ -84,15 +90,14 @@ class SpinWheel extends Component
     public function mount(): void
     {
         $service = $this->service();
-
-        // Only cycles that collected Pangkabuhayan are offered; when the
-        // active cycle's pool is empty, land on the newest cycle that did.
-        $collected = $service->collectedCycles();
         $active = $service->activeDrawDate()->toDateString();
+        $dates = collect($this->buildCycles($service))->pluck('date');
 
-        $this->drawDate = $collected->contains(fn (array $cycle) => $cycle['date']->toDateString() === $active)
+        $this->drawDate = $dates->contains($active)
             ? $active
-            : ($collected->first()['date']->toDateString() ?? $active);
+            : (string) ($dates->first() ?? $active);
+
+        $this->newDrawDate = $active;
 
         $this->load();
     }
@@ -103,9 +108,8 @@ class SpinWheel extends Component
 
     public function selectCycle(string $date): void
     {
-        // Only cycles that actually collected may be picked.
-        $allowed = $this->service()->collectedCycles()
-            ->map(fn (array $cycle) => $cycle['date']->toDateString());
+        // Only cycles the board knows about may be picked.
+        $allowed = collect($this->buildCycles($this->service()))->pluck('date');
 
         if (! $allowed->contains($date)) {
             return;
@@ -210,10 +214,9 @@ class SpinWheel extends Component
         }
 
         $text = $this->lastWin['prize_name']
-            .' worth ₱'.number_format((float) $this->lastWin['prize_amount'], 2)
-            .' · spin #'.$this->lastWin['spin_order']
-            .' · '.$this->lastWin['invites']
-            .' qualifying invite'.((int) $this->lastWin['invites'] === 1 ? '' : 's');
+            .' · '.(int) ($this->lastWin['prize_qty'] ?? 1).' '.($this->lastWin['prize_unit'] ?: 'unit')
+            .' · ₱'.number_format((float) $this->lastWin['prize_amount'], 2)
+            .' · spin #'.$this->lastWin['spin_order'];
 
         $address = trim((string) ($this->lastWin['address'] ?? ''));
 
@@ -318,81 +321,95 @@ class SpinWheel extends Component
     // PRIZE / RULES (admins, before the first spin)
     // ==========================================
 
-    /** Live prize preview computed from the two dynamic inputs. */
-    public function derivedPrizeName(): string
-    {
-        return SpinWheelService::formatPrizeName((float) $this->prizeKilos);
-    }
-
-    /** Cleaned kilos for the preview. */
-    public function derivedPrizeKilos(): string
-    {
-        return rtrim(rtrim(number_format(max(0, (float) $this->prizeKilos), 2, '.', ''), '0'), '.');
-    }
-
-    /** ₱/kilo for the preview. */
-    public function derivedPerKilo(): float
-    {
-        return round(max(0, (float) $this->prizePerKilo), 2);
-    }
-
-    /** Kilos × ₱/kilo, rounded to centavos. */
-    public function derivedAmount(): float
-    {
-        return round((float) $this->derivedPrizeKilos() * $this->derivedPerKilo(), 2);
-    }
-
-    /** Winners the current pool would elect at the previewed prize. */
-    public function derivedTarget(): int
-    {
-        $pool = (float) ($this->summary['pangkabuhayan_total'] ?? 0);
-        $amount = $this->derivedAmount();
-
-        return $amount > 0
-            ? (int) floor($pool / $amount)
-            : 0;
-    }
-
-    public function savePrize(): void
+    /**
+     * Save the displayed cycle's setup: draw date, number of winners and the
+     * budget total. Only before the first spin of the cycle.
+     */
+    public function saveDrawSetup(): void
     {
         if (! $this->userIsAdmin()) {
             return;
         }
 
         if ($this->summary['has_winners'] ?? false) {
-            $this->errorMessage = 'The prize can no longer be changed once the cycle has started spinning.';
+            $this->errorMessage = 'The draw setup can no longer be changed once the cycle has started spinning.';
 
             return;
         }
 
         $this->validate([
-            'prizeKilos' => ['required', 'numeric', 'min:0.25', 'max:1000'],
-            'prizePerKilo' => ['required', 'numeric', 'min:1', 'max:100000'],
+            'drawDateInput' => ['required', 'date'],
+            'winnersCountInput' => ['required', 'integer', 'min:1', 'max:1000'],
+            'budgetTotalInput' => ['required', 'numeric', 'min:0'],
         ], [
-            'prizeKilos.required' => 'Please enter how many kilos of rice one prize is.',
-            'prizeKilos.numeric' => 'The kilos must be a number.',
-            'prizeKilos.min' => 'The kilos must be at least 0.25.',
-            'prizePerKilo.required' => 'Please enter the current price per kilo of rice.',
-            'prizePerKilo.numeric' => 'The price per kilo must be a number.',
-            'prizePerKilo.min' => 'The price per kilo must be at least ₱1.',
+            'drawDateInput.required' => 'Please pick the draw date.',
+            'drawDateInput.date' => 'The draw date is not a valid date.',
+            'winnersCountInput.required' => 'Please enter how many winners this draw gives away.',
+            'winnersCountInput.integer' => 'The number of winners must be a whole number.',
+            'winnersCountInput.min' => 'A draw gives away at least one prize.',
+            'winnersCountInput.max' => 'That is more winners than a single draw should have (1000 max).',
+            'budgetTotalInput.required' => 'Please enter the budget total for this draw.',
+            'budgetTotalInput.numeric' => 'The budget total must be a number.',
+            'budgetTotalInput.min' => 'The budget total cannot be negative.',
         ]);
 
-        $this->service()->savePrizeConfig(
-            (float) $this->prizeKilos,
-            (float) $this->prizePerKilo
-        );
+        try {
+            $draw = $this->service()->saveDrawSetup(
+                $this->currentDraw(),
+                Carbon::parse($this->drawDateInput),
+                (int) $this->winnersCountInput,
+                (float) $this->budgetTotalInput
+            );
+        } catch (Throwable $e) {
+            $this->errorMessage = $e->getMessage();
+            $this->load();
 
+            return;
+        }
+
+        $this->drawDate = $draw->draw_date->toDateString();
         $this->errorMessage = null;
         $this->load();
 
         $this->dispatch('swal:success', [
-            'title' => 'Prize updated',
-            'text' => $this->summary['prize_name'].' at ₱'
-                .number_format($this->summary['prize_amount'], 2)
-                .' — winners recalculated from ₱'
-                .number_format($this->summary['pangkabuhayan_total'], 2)
-                .' ÷ ₱'.number_format($this->summary['prize_amount'], 2)
-                .' = '.$this->summary['winners_target'].' winners.',
+            'title' => 'Draw setup saved',
+            'text' => $draw->draw_date->format('F j, Y')
+                .' · '.(int) $draw->winners_count.' winner(s)'
+                .' · budget ₱'.number_format((float) $draw->pangkabuhayan_total, 2)
+                .' · covering '.$draw->period_start->format('M j').' – '.$draw->period_end->format('M j, Y').'.',
+        ]);
+    }
+
+    /** Open the cycle for a date, creating its draw row when it is new. */
+    public function openCycle(): void
+    {
+        if (! $this->userIsAdmin()) {
+            return;
+        }
+
+        $this->validate([
+            'newDrawDate' => ['required', 'date'],
+        ], [
+            'newDrawDate.required' => 'Please pick the date of the cycle you want to open.',
+            'newDrawDate.date' => 'That is not a valid date.',
+        ]);
+
+        $draw = $this->service()->ensureDraw(Carbon::parse($this->newDrawDate));
+
+        $this->drawDate = $draw->draw_date->toDateString();
+        $this->lastWin = null;
+        $this->spinIndex = null;
+        $this->spinTotal = null;
+        $this->errorMessage = null;
+        $this->memberSearch = '';
+        $this->winnerNameFilter = '';
+        $this->winnerStatus = 'all';
+
+        $this->load();
+
+        $this->dispatch('swal:success', [
+            'title' => 'Cycle ready',
+            'text' => $draw->draw_date->format('F j, Y').' is open. Set how many winners and the budget total, then spin.',
         ]);
     }
 
@@ -533,8 +550,9 @@ class SpinWheel extends Component
             'period_label' => $summary['period_start']->format('M j')
                 .' – '.$summary['period_end']->format('M j, Y'),
             'pangkabuhayan_total' => $summary['pangkabuhayan_total'],
-            'prize_name' => $summary['prize_name'],
-            'prize_amount' => $summary['prize_amount'],
+            'prize_stock' => $summary['prize_stock'],
+            'prize_stock_value' => $summary['prize_stock_value'],
+            'prizes' => $summary['prizes'],
             'winners_target' => $summary['winners_target'],
             'winners_count' => $summary['winners_count'],
             'remaining_slots' => $summary['remaining_slots'],
@@ -582,7 +600,7 @@ class SpinWheel extends Component
             ->values()
             ->all();
 
-        $winners = $service->winnersOf($draw)->sortByDesc('spin_order');
+        $winners = $service->winnersOf($draw);
 
         // Resolve each winner's upline (users.uplineCode -> users.referralCode)
         // in a single query so the winners table can show who recruited them.
@@ -599,7 +617,8 @@ class SpinWheel extends Component
                 ->keyBy('referralCode');
 
         $this->winners = $winners
-            ->map(function (SpinWinner $winner) use ($service, $uplines) {
+            ->values()
+            ->map(function (SpinWinner $winner, int $index) use ($service, $uplines) {
                 $uplineCode = trim((string) ($winner->user?->uplineCode ?? ''));
                 $upline = $uplineCode !== '' ? $uplines->get($uplineCode) : null;
 
@@ -610,25 +629,27 @@ class SpinWheel extends Component
                     'code' => (string) ($winner->user->referralCode ?? ''),
                     'upline_name' => $upline ? $service->displayName($upline) : '',
                     'upline_code' => $uplineCode,
-                    'invites' => (int) $winner->qualified_invites,
                     'prize_name' => (string) $winner->prize_name,
+                    'prize_unit' => (string) $winner->prize_unit,
                     'prize_amount' => (float) $winner->prize_amount,
-                    'spin_order' => (int) $winner->spin_order,
+                    'prize_qty' => (int) ($winner->prize_qty ?: 1),
+                    'spin_order' => $index + 1,
                     'drawn_at' => optional($winner->created_at)->format('M j, Y g:i A'),
                     'ledger_id' => $winner->ledger?->TransactionID,
-                    'claim_status' => (string) ($winner->ledger->status ?? 'Pending'),
-                    'claimed_at' => $winner->ledger?->status === 'Completed'
-                        ? optional($winner->ledger->updated_at)->format('M j, Y g:i A')
+                    'claim_status' => $winner->status === 'Claimed' ? 'Completed' : 'Pending',
+                    'claimed_at' => $winner->status === 'Claimed'
+                        ? optional($winner->updated_at)->format('M j, Y g:i A')
                         : null,
                 ];
             })
+            ->sortByDesc('spin_order')
             ->values()
             ->all();
 
-        $prize = $service->prizeConfig();
-        $this->prizeKilos = number_format((float) $prize['kilos'], 2, '.', '');
-        $this->prizePerKilo = number_format((float) $prize['price_per_kilo'], 2, '.', '');
         $this->drawDay = (string) $service->drawDay();
+        $this->drawDateInput = $draw->draw_date->toDateString();
+        $this->winnersCountInput = (string) (int) $draw->winners_count;
+        $this->budgetTotalInput = number_format((float) $draw->pangkabuhayan_total, 2, '.', '');
         $this->claimInstructions = $service->claimInstructions();
         $this->canSpin = $this->userIsAdmin();
         $this->cycles = $this->buildCycles($service);
@@ -643,24 +664,43 @@ class SpinWheel extends Component
     private function buildCycles(SpinWheelService $service): array
     {
         $active = $service->activeDrawDate()->toDateString();
+        $cycles = [];
 
-        return $service->collectedCycles()
-            ->map(function (array $cycle) use ($active) {
-                $draw = $cycle['draw'];
+        // Windows that collected Pangkabuhayan but were never opened.
+        foreach ($service->collectedCycles() as $cycle) {
+            $key = $cycle['date']->toDateString();
 
-                return [
-                    'date' => $cycle['date']->toDateString(),
-                    'label' => $cycle['date']->format('F j, Y'),
-                    'period' => $cycle['start']->format('M j')
-                        .' – '.$cycle['end']->format('M j, Y'),
-                    'collected' => $cycle['collected'],
-                    'winners' => $draw
-                        ? SpinWinner::where('DrawID', $draw->DrawID)->count()
-                        : 0,
-                    'target' => $draw?->winners_target,
-                    'is_current' => $cycle['date']->toDateString() === $active,
-                ];
-            })
+            $cycles[$key] = [
+                'date' => $key,
+                'label' => $cycle['date']->format('F j, Y'),
+                'period' => $cycle['start']->format('M j').' – '.$cycle['end']->format('M j, Y'),
+                'budget' => (float) $cycle['collected'],
+                'winners' => $cycle['draw']
+                    ? SpinWinner::where('DrawID', $cycle['draw']->DrawID)->count()
+                    : 0,
+                'target' => $cycle['draw'] ? (int) $cycle['draw']->winners_count : null,
+            ];
+        }
+
+        // Every draw that exists — opened cycles are always selectable, even
+        // when their window collected nothing.
+        foreach (SpinDraw::orderByDesc('draw_date')->get() as $draw) {
+            $key = $draw->draw_date->toDateString();
+
+            $cycles[$key] = [
+                'date' => $key,
+                'label' => $draw->draw_date->format('F j, Y'),
+                'period' => $draw->period_start->format('M j').' – '.$draw->period_end->format('M j, Y'),
+                'budget' => (float) $draw->pangkabuhayan_total,
+                'winners' => SpinWinner::where('DrawID', $draw->DrawID)->count(),
+                'target' => (int) $draw->winners_count,
+            ];
+        }
+
+        return collect($cycles)
+            ->map(fn (array $cycle) => $cycle + ['is_current' => $cycle['date'] === $active])
+            ->sortByDesc('date')
+            ->values()
             ->all();
     }
 

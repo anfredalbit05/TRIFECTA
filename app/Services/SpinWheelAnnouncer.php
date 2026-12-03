@@ -118,28 +118,27 @@ class SpinWheelAnnouncer
             .$draw->draw_date->format('F j, Y').' is underway!';
         $lines[] = '';
         $lines[] = 'Pangkabuhayan collected: ₱'.number_format((float) $draw->pangkabuhayan_total, 2);
-        $lines[] = 'Prize per winner: '.$draw->prize_name
-            .' · ₱'.number_format((float) $draw->prize_amount, 2);
-        $lines[] = 'Winners drawn: '.$winners->count().' of '.(int) $draw->winners_target;
+        $lines[] = 'Prize units left on the shelf: '.$this->wheel->prizeStock();
+        $lines[] = 'Winners drawn: '.$winners->count().' of '.$this->wheel->drawTarget($draw);
         $lines[] = 'Covering invitations paid from '.$draw->period_start->format('M j, Y')
             .' to '.$draw->period_end->format('M j, Y').'.';
         $lines[] = '';
         $lines[] = '🏆 WINNERS';
         $lines[] = '';
 
-        foreach ($winners as $winner) {
-            $lines[] = $winner->spin_order.'. '
+        foreach ($winners as $index => $winner) {
+            $lines[] = ($index + 1).'. '
                 .$this->wheel->displayName($winner->user)
                 .' — '.$winner->prize_name
-                .' (₱'.number_format((float) $winner->prize_amount, 2).')'
-                .' · '.(int) $winner->qualified_invites.' qualifying activation(s)';
+                .' · '.max(1, (int) $winner->prize_qty).' '.($winner->prize_unit ?: 'unit')
+                .' (₱'.number_format((float) $winner->prize_amount, 2).')';
         }
 
         $lines[] = '';
 
-        if ($winners->count() < (int) $draw->winners_target) {
-            $lines[] = '🎟️ '.((int) $draw->winners_target - $winners->count())
-                .' winner slot(s) still to be drawn.';
+        if ($this->wheel->prizeStock() > 0) {
+            $lines[] = '🎟️ '.$this->wheel->prizeStock()
+                .' prize unit(s) still to be drawn.';
             $lines[] = '';
         }
 

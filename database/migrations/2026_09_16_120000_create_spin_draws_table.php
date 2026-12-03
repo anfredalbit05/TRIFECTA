@@ -14,6 +14,10 @@ return new class extends Migration
      * (`spin_draw_day` setting) of the month — and covers the Pangkabuhayan
      * collections / invitations from that day of the previous month up to
      * the day before the draw.
+     *
+     * The prize itself is not stored here: every winner takes one unit from
+     * `spin_prizes`, and `winners_count` is the number of draws the
+     * administrator set for the cycle.
      */
     public function up(): void
     {
@@ -31,13 +35,9 @@ return new class extends Migration
             // Snapshot of the figures used for this cycle so a later
             // collection or settings change cannot rewrite history.
             $table->decimal('pangkabuhayan_total', 12, 2)->default(0);
-            $table->string('prize_name')->default('5 kls Rice');
-            $table->decimal('prize_amount', 12, 2)->default(275);
-            $table->unsignedInteger('winners_target')->default(0);
-            $table->boolean('allow_repeat_winners')->default(true);
+            $table->unsignedInteger('winners_count')->default(10);
 
-            $table->enum('status', ['Open', 'Completed'])->default('Open');
-            $table->timestamp('completed_at')->nullable();
+            $table->enum('status', ['Pending', 'Completed'])->default('Pending');
 
             // News feed announcement that lists this cycle's winners.
             $table->unsignedBigInteger('AnnouncementID')->nullable();
@@ -65,6 +65,14 @@ return new class extends Migration
 
     public function down(): void
     {
+        $hasConstraint = Schema::hasTable('ledgers') && collect(Schema::getForeignKeys('ledgers'))->contains(
+            fn (array $foreignKey) => in_array('DrawID', $foreignKey['columns'], true)
+        );
+
+        if ($hasConstraint && DB::getDriverName() === 'mysql') {
+            Schema::table('ledgers', fn (Blueprint $table) => $table->dropForeign(['DrawID']));
+        }
+
         Schema::dropIfExists('spin_draws');
     }
 };

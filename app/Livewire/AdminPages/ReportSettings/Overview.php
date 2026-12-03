@@ -144,7 +144,7 @@ class Overview extends Component
             ->sum(DB::raw('ABS(amount)'));
 
         // 3. Total Disbursements
-        $totalDisbursements = DB::table('disburstments')
+        $totalDisbursements = DB::table('disbursements')
             ->sum('amount');
 
         // 4. Gross Income

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Disbursement extends Model
 {
-    protected $table = 'disburstments';
+    protected $table = 'disbursements';
 
     protected $primaryKey = 'DID';
 
@@ -19,9 +19,16 @@ class Disbursement extends Model
         'FeeID',
         'amount',
         'remarks',
+        'WinnerID', // set when the row is a Spin the Wheel prize payout
         'CreatedBy', // audit: users.UserID of whoever recorded the row
         'created_at', // record date
     ];
+
+    /** The spin_winners row this payout released, when it is a spin prize. */
+    public function spinWinner(): BelongsTo
+    {
+        return $this->belongsTo(SpinWinner::class, 'WinnerID', 'WinnerID');
+    }
 
     protected $casts = [
         'amount' => 'decimal:2',
