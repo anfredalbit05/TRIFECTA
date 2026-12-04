@@ -408,43 +408,12 @@
                                         @endif
 
                                         {{-- SATELLITE --}}
-                                        @if ($isSatelliteApplicationActive)
-                                        {{-- SATELLITE --}}
-                                        <button
-                                            type="button"
-                                            wire:click="openSatellite({{ $member->UserID }})"
-                                            title="{{ $isSatelliteApplicationActive && strtolower(trim((string) $member->status)) === 'active'
-                                                ? 'Manage Satellite Subscription'
-                                                : 'Satellite Subscription Unavailable' }}"
-                                            class="member-action member-action-satellite
-                                                {{ !($isSatelliteApplicationActive && strtolower(trim((string) $member->status)) === 'active')
-                                                    ? 'member-action-disabled'
-                                                    : '' }}"
-                                            @disabled(!(
-                                                strtolower(trim((string) $member->status)) === 'active'
-                                            ))
-                                        >
-                                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path
-                                                    stroke-linecap="round"
-                                                    stroke-linejoin="round"
-                                                    stroke-width="1.8"
-                                                    d="M13.5 6.5l4 4m-7.5 7.5 4-4"
-                                                />
-                                                <path
-                                                    stroke-linecap="round"
-                                                    stroke-linejoin="round"
-                                                    stroke-width="1.8"
-                                                    d="M6.5 10.5l7-7 4 4-7 7-4-4Z"
-                                                />
-                                                <path
-                                                    stroke-linecap="round"
-                                                    stroke-linejoin="round"
-                                                    stroke-width="1.8"
-                                                    d="M8 20a8 8 0 0 0 12-12"
-                                                />
-                                            </svg>
-                                        </button>
+                                        {{--
+                                            The old "Apply Satellite" wizard is retired from the
+                                            Members table: satellite memberships are filed on their
+                                            own Satellite Members page (RoleID 12).
+                                        --}}
+                                        @if (false && $isSatelliteApplicationActive)
                                         @endif
 
                                         @if($isWithdrawalActive)

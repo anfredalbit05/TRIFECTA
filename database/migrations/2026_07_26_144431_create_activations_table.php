@@ -17,6 +17,10 @@ return new class extends Migration
 
             $table->unsignedBigInteger('VID')->nullable();
 
+            // Occupation / membership category recorded with the activation.
+            $table->unsignedBigInteger('employment_type_id')->nullable();
+            $table->unsignedBigInteger('member_type_id')->nullable();
+
 
             /*
             |--------------------------------------------------------------------------
@@ -32,6 +36,14 @@ return new class extends Migration
             $table->foreign('VID', 'activations_variantid_foreign')
                 ->references('VID')->on('variants')
                 ->cascadeOnUpdate()
+                ->nullOnDelete();
+
+            $table->foreign('employment_type_id', 'activations_employment_type_id_foreign')
+                ->references('employment_type_id')->on('employment_types')
+                ->nullOnDelete();
+
+            $table->foreign('member_type_id', 'activations_member_type_id_foreign')
+                ->references('member_type_id')->on('member_types')
                 ->nullOnDelete();
 
 

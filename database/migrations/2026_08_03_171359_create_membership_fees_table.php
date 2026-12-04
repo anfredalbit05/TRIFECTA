@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('FeeName');
             $table->unsignedBigInteger('VID')->nullable();
             $table->double('Cost')->nullable()->default(0);
+            $table->string('status', 50)->default('Active');
             $table->timestamps();
 
             $table->foreign('VID', 'membership_fees_variantid_foreign')

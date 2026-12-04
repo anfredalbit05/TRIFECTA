@@ -232,14 +232,7 @@
 
                         {{-- DATE --}}
                         <div>
-                            <label class="mb-1 block text-xs font-bold text-slate-700">
-                                Date *
-                            </label>
-
-                            <input wire:model.live="disbursement_date"
-                                type="date"
-                                max="{{ now()->format('Y-m-d') }}"
-                                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]">
+                            @include('livewire.partials.ymd-picker', ['model' => 'disbursement_date', 'label' => 'Date *', 'title' => 'Select Disbursement Date'])
 
                             @error('disbursement_date')
                                 <p class="mt-1 text-xs font-semibold text-red-600">{{ $message }}</p>

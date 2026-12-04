@@ -251,6 +251,16 @@
 
                      @if(auth()->user()->RoleID != 9)
 
+                    <a href="{{ route('satellite-members') }}"
+                       class="tf-side-link {{ request()->routeIs('satellite-members') ? 'is-active' : '' }}">
+                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="2.5" />
+                            <path d="M4.5 9.5a7.5 7.5 0 0 1 0 5M19.5 9.5a7.5 7.5 0 0 1 0 5M2 7a12 12 0 0 1 0 10M22 7a12 12 0 0 1 0 10M12 2.5v3M12 18.5v3" />
+                        </svg>
+                        <span>Satellite Members</span>
+                    </a>
+
                     <a href="{{ route('transaction-list') }}"
                        class="tf-side-link {{ request()->routeIs('transaction-list') ? 'is-active' : '' }}">
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"

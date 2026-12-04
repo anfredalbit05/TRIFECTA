@@ -107,8 +107,7 @@
                         </div>
 
                         <div class="form-field">
-                            <label class="form-label">Birthdate</label>
-                            <input type="date" wire:model="birthdate" class="form-input">
+                            @include('livewire.partials.ymd-picker', ['model' => 'birthdate', 'label' => 'Birthdate', 'title' => 'Select Birthdate'])
                             @error('birthdate')
                                 <p class="field-error">{{ $message }}</p>
                             @enderror

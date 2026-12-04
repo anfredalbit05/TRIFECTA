@@ -97,10 +97,9 @@
 
     @if ($canSpin)
         <div class="sw-open-cycle">
-            <label>
-                <span>Open or create a cycle</span>
-                <input type="date" wire:model="newDrawDate">
-            </label>
+            <div>
+                @include('livewire.partials.ymd-picker', ['model' => 'newDrawDate', 'label' => 'Open or create a cycle', 'title' => 'Select Draw Date'])
+            </div>
             <button type="button" wire:click="openCycle" wire:loading.attr="disabled" class="sw-btn sw-btn--ghost">
                 Open cycle
             </button>
@@ -293,11 +292,10 @@
                     @if (! ($summary['has_winners'] ?? false))
                         <div class="sw-form">
                             <div class="sw-field-row">
-                                <label class="sw-field">
-                                    <span>Draw date</span>
-                                    <input type="date" wire:model.live.debounce.300ms="drawDateInput">
+                                <div class="sw-field">
+                                    @include('livewire.partials.ymd-picker', ['model' => 'drawDateInput', 'label' => 'Draw date', 'title' => 'Select Draw Date'])
                                     @error('drawDateInput')<small>{{ $message }}</small>@enderror
-                                </label>
+                                </div>
                                 <label class="sw-field">
                                     <span>How many winners</span>
                                     <input type="number" min="1" max="1000" step="1"

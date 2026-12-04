@@ -36,8 +36,11 @@ return new class extends Migration
                 'PK', // Pangkabuhayan (Spin the Wheel prize expense)
                 'OT', // Others
                 'SF', // Satellite Fund (satellite activation split, 90%)
+                'SDC', // Satellite Direct Commission (free member share)
+                'SOC', // Satellite Override Commission (flat 50 per satellite level)
+                'SPF', // Satellite Provident Fund (free member share)
                 'CS', // Company Share (satellite activation split, 10%)
-                'SDR', // Satellite Direct Referral (free member, tier-based)
+                'SDR', // Satellite Direct Referral (legacy, superseded by SDC)
                 'DB', // Disbursement (money paid out of a collected fee)
             ])->default('OT');
 

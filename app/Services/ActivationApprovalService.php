@@ -129,7 +129,7 @@ class ActivationApprovalService
                 |--------------------------------------------------------------------------
                 | ACTIVATE USER + INHERIT BRANCH CODE
                 |--------------------------------------------------------------------------
-                | The approved member inherits the branchCode of their direct upline.
+                | The approved member inherits the BranchID of their direct upline.
                 | First, use activation.upline_code to find the upline by referralCode.
                 | If no upline is found, fall back to the member's uplineCode or
                 | referralCode relationship as appropriate.
@@ -155,11 +155,11 @@ class ActivationApprovalService
                     ? User::where('referralCode', $uplineCode)->first()
                     : null;
 
-                // Set the member's branchCode to the upline's existing branchCode.
-                // If no upline is found, retain the member's current branchCode.
+                // Set the member's BranchID to the upline's existing branch.
+                // If no upline is found, retain the member's current branch.
                 $approvedMember->update([
                     'status' => 'Active',
-                    'branchCode' => $upline?->branchCode ?? $approvedMember->branchCode,
+                    'BranchID' => $upline?->BranchID ?? $approvedMember->BranchID,
                 ]);
 
                 $activatedUser = $approvedMember;
@@ -279,8 +279,12 @@ class ActivationApprovalService
                 |--------------------------------------------------------------------------
                 */
                 if ($referralUser) {
+                    // A free member cannot withdraw — its satellite owner takes
+                    // the PF when the downline came in through a free member.
+                    $pfRecipient = $this->commissionRecipient($referralUser);
+
                     $this->createWalletLedger(
-                        $referralUser->UserID,
+                        $pfRecipient->UserID,
                         $activation->ActivationID,
                         50.00,
                         'PF',
@@ -439,6 +443,10 @@ class ActivationApprovalService
                     'uplineCode' => $uplineCode === '' ? null : $uplineCode,
                     'RoleID' => $memberRoleID,
                     'status' => 'Inactive',
+                    // users.SatelliteID holds the satellites ROW for a free
+                    // member; freeMemberOwner() resolves their satellite
+                    // owner from it for SOC and PF routing.
+                    'SatelliteID' => $satelliteID,
                 ]);
 
                 $freeActivation = Activation::create([
@@ -453,6 +461,10 @@ class ActivationApprovalService
                     'status' => 'Pending',
                     'isFree' => true,
                 ]);
+
+                // Mark the account itself as a free member, so its own
+                // downline activations route SOC to the satellite owner.
+                $user->forceFill(['isFree' => true])->save();
 
                 // Per-fee Pending rows (RefID = FeeID, amount = Cost);
                 // ALL of them flip to Completed when this free member is
@@ -527,16 +539,14 @@ class ActivationApprovalService
 
         /*
         |--------------------------------------------------------------------------
-        | SDR
+        | SDC (Satellite Direct Commission)
         |--------------------------------------------------------------------------
         |
-        | The satellite owner receives SDR based on the satellite tier.
+        | The satellite owner receives a flat SDC of 50 for every free member
+        | whose uplineCode is that satellite member's referral code — the same
+        | 50 on every tier.
         |
-        | Bronze = 50
-        | Silver = 75
-        | Gold   = 100
-        |
-        | SDR is Pending until this free member is approved.
+        | SDC is Pending until this free member is approved.
         |
         */
 
@@ -550,29 +560,25 @@ class ActivationApprovalService
                 (int) $satellite->satellite_typeID
             ] ?? null;
 
-            $sdrAmount = $tier
-                ? (float) (
-                    config('satellite.sdr_rates')[$tier] ?? 0
-                )
-                : 0;
+            $sdrAmount = round((float) config('satellite.commissions.SDC'), 2);
 
             if ($sdrAmount > 0) {
 
                 Ledger::create([
                     'RefID' => $referralUser->UserID,
                     'amount' => -$sdrAmount,
-                    'Source' => 'SDR',
+                    'Source' => 'SDC',
                     'ActivationID' => $activation->ActivationID,
                     'status' => 'Pending',
                 ]);
 
-                Log::info('Pending SDR ledger created for free member.', [
+                Log::info('Pending SDC ledger created for free member.', [
                     'ActivationID' => $activation->ActivationID,
                     'satelliteID' => $satellite->satelliteID,
                     'satellite_owner_UserID' => $referralUser->UserID,
                     'satellite_typeID' => $satellite->satellite_typeID,
                     'tier' => $tier,
-                    'SDR' => $sdrAmount,
+                    'SDC' => $sdrAmount,
                 ]);
             }
         }
@@ -836,6 +842,29 @@ class ActivationApprovalService
         |
         */
 
+        /*
+        |--------------------------------------------------------------------------
+        | ALREADY PAID UP-FRONT
+        |--------------------------------------------------------------------------
+        | Satellite members created through the Satellite Members application
+        | pay for their free members up-front: those ledger rows are written
+        | as Completed and their SF entry already covers the money. Approving
+        | such a free member only activates the account — no Pending rows, no
+        | second payout.
+        */
+        $hasPending = Ledger::query()
+            ->where('ActivationID', $activation->ActivationID)
+            ->where('status', 'Pending')
+            ->exists();
+
+        if (! $hasPending) {
+            Log::info('Free member ledgers already settled — activation only.', [
+                'ActivationID' => $activation->ActivationID,
+            ]);
+
+            return;
+        }
+
         $completed = Ledger::query()
             ->where('ActivationID', $activation->ActivationID)
             ->where('status', 'Pending')
@@ -902,18 +931,18 @@ class ActivationApprovalService
 
         /*
         |--------------------------------------------------------------------------
-        | SDR
+        | SDC (Satellite Direct Commission)
         |--------------------------------------------------------------------------
         |
-        | SDR was created as Pending when the free member was provisioned.
-        | Once the free member is approved, the Pending SDR becomes Completed
-        | and the satellite owner receives the SDR amount in their wallet.
+        | SDC was created as Pending when the free member was provisioned.
+        | Once the free member is approved, the Pending SDC becomes Completed
+        | and the satellite owner receives the SDC amount in their wallet.
         |
         */
 
         $sdrLedger = Ledger::query()
             ->where('ActivationID', $activation->ActivationID)
-            ->where('Source', 'SDR')
+            ->where('Source', 'SDC')
             ->where('status', 'Completed')
             ->first();
 
@@ -1119,6 +1148,45 @@ class ActivationApprovalService
                 'referralCode' => $user->referralCode,
                 'uplineCode' => $user->uplineCode,
             ]);
+
+            /*
+            |--------------------------------------------------------------------------
+            | FREE SATELLITE MEMBER → SOC
+            |--------------------------------------------------------------------------
+            | A free member is a RoleID 8 account the satellite package already
+            | paid for (users.isFree = 1). It cannot withdraw, so the whole level
+            | pays the satellite owner a FLAT Satellite Override Commission of 50
+            | — no DR / TX / tiered OV at that level. Every level of the satellite
+            | chain pays the same 50 instead of the 50 / 40 / 30 / 20 / 10 ladder.
+            */
+            $satelliteOwner = $this->freeMemberOwner($user);
+
+            if ($satelliteOwner) {
+                $socAmount = round((float) config('satellite.commissions.SOC'), 2);
+
+                if ($socAmount > 0) {
+                    $this->createWalletLedger(
+                        $satelliteOwner->UserID,
+                        $activation->ActivationID,
+                        $socAmount,
+                        'SOC',
+                        -$socAmount
+                    );
+                }
+
+                Log::info('SOC paid to satellite owner for free member level.', [
+                    'ActivationID' => $activation->ActivationID,
+                    'level' => $level,
+                    'free_member_UserID' => $user->UserID,
+                    'satellite_owner_UserID' => $satelliteOwner->UserID,
+                    'SOC' => $socAmount,
+                ]);
+
+                $code = trim((string) $user->uplineCode);
+                $level++;
+
+                continue;
+            }
 
             /*
             |--------------------------------------------------------------------------
@@ -1426,6 +1494,36 @@ class ActivationApprovalService
                 -50.00
             );
         }
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | SATELLITE OWNER LOOKUP
+    |--------------------------------------------------------------------------
+    | Returns the satellite member (RoleID 12) behind a free member, or null
+    | when the user is not a free member. Used for SOC and for routing the PF
+    | of a downline activation that came in through a free member.
+    */
+    private function freeMemberOwner(User $user): ?User
+    {
+        if (! (bool) ($user->isFree ?? false)) {
+            return null;
+        }
+
+        $satelliteID = (int) ($user->SatelliteID ?? 0);
+
+        if ($satelliteID <= 0) {
+            return null;
+        }
+
+        $ownerID = (int) (Satellite::find($satelliteID)?->UserID ?? 0);
+
+        return $ownerID > 0 ? User::find($ownerID) : null;
+    }
+
+    private function commissionRecipient(User $user): User
+    {
+        return $this->freeMemberOwner($user) ?? $user;
     }
 
     /*

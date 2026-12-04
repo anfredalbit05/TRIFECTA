@@ -183,8 +183,7 @@
 
                                     @foreach (['policy_effectivity_date' => 'Policy Effectivity Date', 'policy_expiration_date' => 'Policy Expiration Date'] as $f => $l)
                                         <div>
-                                            <label class="{{ $lbl }}">{{ $l }}</label>
-                                            <input wire:model.live="{{ $f }}" type="date" class="{{ $in }}">
+                                            @include('livewire.partials.ymd-picker', ['model' => $f, 'label' => $l, 'title' => $l])
                                             @error($f)
                                                 <p class="mt-1 text-xs font-semibold text-red-600">{{ $message }}</p>
                                             @enderror

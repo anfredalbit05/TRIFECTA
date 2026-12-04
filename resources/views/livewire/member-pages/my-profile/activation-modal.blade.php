@@ -109,11 +109,7 @@
 
                                     <!-- BIRTHDATE -->
                                     <div>
-                                        <label class="block text-xs font-bold text-slate-700 mb-1">
-                                            Birthdate
-                                        </label>
-                                        <input wire:model="beneficiaries.{{ $index }}.birthdate" type="date"
-                                            class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-[var(--color-primary)] focus:outline-none bg-white">
+                                        @include('livewire.partials.ymd-picker', ['model' => "beneficiaries.$index.birthdate", 'label' => 'Birthdate', 'title' => 'Select Beneficiary Birthdate'])
                                         @error("beneficiaries.$index.birthdate")
                                             <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                                         @enderror

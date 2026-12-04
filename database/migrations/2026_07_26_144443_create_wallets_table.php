@@ -26,7 +26,9 @@ return new class extends Migration
                 'PF',  // Provident Fund
                 'WD',  // Withdrawal
                 'CS',  // Company Share
-                'SDR', // Satellite Direct Referral
+                'SDC', // Satellite Direct Commission
+                'SOC', // Satellite Override Commission
+                'SPF', // Satellite Provident Fund
             ])->nullable();
 
             // Removed ->after('source') to prevent MySQL CREATE TABLE error

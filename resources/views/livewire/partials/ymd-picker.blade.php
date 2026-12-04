@@ -20,7 +20,7 @@
         },
         ok() { this.v = this.f; this.open = false; this.step = 'year' }
     }">
-    <label class="{{ $lbl }}">{{ $label }}</label>
+    <label class="{{ $lbl ?? 'mb-1 block text-xs font-bold text-slate-700' }}">{{ $label }}</label>
     <button type="button" @click="open = true"
         class="flex w-full items-center justify-between rounded-xl border border-slate-300 bg-white px-3 py-2 text-left text-sm transition hover:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]">
         <span x-text="v || 'Select Date'" :class="v ? 'text-slate-700' : 'text-slate-500'"></span>

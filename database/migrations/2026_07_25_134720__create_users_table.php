@@ -14,10 +14,8 @@ return new class extends Migration
         Schema::create('users', function (Blueprint $table) {
             $table->id('UserID');
 
-            $table->foreign('BranchID')
-            ->references('BranchID')
-            ->on('branches')
-            ->nullOnDelete();
+            // Branch the member is assigned to (constraint added at the bottom).
+            $table->unsignedBigInteger('BranchID')->nullable();
 
             // Account Information
             $table->string('username', 50)->unique();
@@ -37,6 +35,10 @@ return new class extends Migration
 
             $table->text('address')->nullable();
             $table->string('occupation')->nullable();
+
+            // Occupation / membership category picked from the lookup tables.
+            $table->unsignedBigInteger('employment_type_id')->nullable();
+            $table->unsignedBigInteger('member_type_id')->nullable();
 
             // Emergency Contact Information
             $table->string('emergencyName', 255)->nullable();
@@ -69,6 +71,9 @@ return new class extends Migration
 
             $table->string('signature', 255)->nullable();
 
+            // 1 for the free members a satellite package paid for
+            $table->boolean('isFree')->default(false);
+
             $table->string('policy_number', 50)->nullable();
             $table->date('policy_effectivity_date')->nullable();
             $table->date('policy_expiration_date')->nullable();
@@ -87,6 +92,24 @@ return new class extends Migration
                 ->on('roles')
                 ->cascadeOnUpdate()
                 ->restrictOnDelete();
+
+            $table->foreign('BranchID')
+                ->references('BranchID')
+                ->on('branches')
+                ->cascadeOnUpdate()
+                ->nullOnDelete();
+
+            $table->foreign('employment_type_id', 'fk_users_employment_type')
+                ->references('employment_type_id')
+                ->on('employment_types')
+                ->cascadeOnUpdate()
+                ->nullOnDelete();
+
+            $table->foreign('member_type_id', 'fk_users_member_type')
+                ->references('member_type_id')
+                ->on('member_types')
+                ->cascadeOnUpdate()
+                ->nullOnDelete();
 
 
 

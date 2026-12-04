@@ -78,6 +78,10 @@ Route::middleware(['auth'])->group(function () {
         return view('pages.admin-pages.masterlist');
     })->name('masterlist');
 
+    Route::get('/satellite-members', function () {
+        return view('pages.admin-pages.satellite-members');
+    })->name('satellite-members');
+
     Route::get('/post', function () {
         return view('pages.admin-pages.post');
     })->name('post');

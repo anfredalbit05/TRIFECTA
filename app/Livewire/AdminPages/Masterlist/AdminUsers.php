@@ -1469,7 +1469,7 @@ class AdminUsers extends Component
     public function render()
     {
         $users = User::query()
-            ->where('RoleID', '!=', 8) // Exclude RoleID 8
+            ->whereNotIn('RoleID', [8, 12]) // Exclude RoleID 8 and 12 // Exclude RoleID 8
             ->withExists([
                 'withdrawals as has_pending_withdrawal' => function ($query) {
                     $query->where('status', 'Pending');

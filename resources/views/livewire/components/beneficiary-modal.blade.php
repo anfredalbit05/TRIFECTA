@@ -37,9 +37,7 @@
                                 </div>
 
                                 <div>
-                                    <input type="date" wire:model="rows.{{ $i }}.birthdate"
-                                           min="1900-01-01" max="{{ $this->today() }}" @disabled($row['remove'])
-                                           class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                                    @include('livewire.partials.ymd-picker', ['model' => "rows.$i.birthdate", 'label' => 'Birthdate', 'title' => 'Select Beneficiary Birthdate'])
                                     @error("rows.$i.birthdate") <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                                 </div>
 

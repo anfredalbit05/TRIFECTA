@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -77,6 +78,10 @@ use App\Models\Branch;
     'employment_type_id',
     'member_type_id',
     'BranchID',
+    'SatelliteID',
+
+    // 1 when this account is one of a satellite's free members
+    'isFree',
 ])]
 
 #[Hidden([
@@ -121,6 +126,9 @@ class User extends Authenticatable implements PasskeyUser
 
             // Laravel automatically hashes the password
             'password' => 'hashed',
+
+            // Free members provisioned by a satellite package
+            'isFree' => 'boolean',
 
         ];
     }
@@ -271,6 +279,36 @@ class User extends Authenticatable implements PasskeyUser
             Branch::class,
             'BranchID',
             'BranchID'
+        );
+    }
+
+    /**
+     * The satellites row this account OWNS (satellite members only).
+     *
+     * Resolved through UserID, never through users.SatelliteID: a satellite
+     * member stores the satellite TYPE in that column (Bronze 1 / Silver 2 /
+     * Gold 3, shared by every satellite of that package), so pointing at the
+     * row through it would resolve another satellite's record.
+     */
+    public function satellite(): HasOne
+    {
+        return $this->hasOne(Satellite::class, 'UserID', 'UserID');
+    }
+
+    /**
+     * The satellite membership this account belongs to (free members only).
+     *
+     * Free members store the satellites ROW id in users.SatelliteID. The two
+     * meanings of the column are why these are separate relations; use
+     * satellite() for a satellite member's own package and this one (or
+     * Satellite::find($user->SatelliteID)) for a free member's owner.
+     */
+    public function satelliteMembership(): BelongsTo
+    {
+        return $this->belongsTo(
+            Satellite::class,
+            'SatelliteID',
+            'satelliteID'
         );
     }
 
