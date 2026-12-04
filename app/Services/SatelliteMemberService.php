@@ -261,6 +261,9 @@ class SatelliteMemberService
                 'birthdate' => $data['birthdate'] ?? null,
                 'gender' => $data['gender'] ?? null,
                 'civilstatus' => $data['civilstatus'] ?? null,
+                'employment_type_id' => $data['employment_type_id'] ?? null,
+                'member_type_id' => $data['member_type_id'] ?? 1,
+                'BranchID' => $sponsor->BranchID,
                 'referralCode' => $this->uniqueReferralCode(),
                 'uplineCode' => trim((string) $sponsor->referralCode) ?: null,
                 'RoleID' => self::ROLE_SATELLITE_MEMBER,
@@ -342,6 +345,8 @@ class SatelliteMemberService
                 'UserID' => $member->UserID,
                 'satelliteID' => $satellite->satelliteID,
                 'VID' => 1,
+                'employment_type_id' => $member->employment_type_id,
+                'member_type_id' => $member->member_type_id ?: 1,
                 'amount' => $type->amount,
                 'type' => 'W',
                 'payment_method' => 'Cash',
@@ -534,6 +539,11 @@ class SatelliteMemberService
         $fees = $this->membershipFees();
         $provisioned = 0;
 
+        // activation_histories.AdminID is required, so fall back to whoever
+        // booked the satellite activation (or its owner) when provisioning
+        // runs without a signed-in admin (CLI / queued job).
+        $historyAdminID = (int) (Auth::id() ?: $activation->ProcessedBy ?: $satellite->UserID);
+
         for ($n = 1; $n <= $slots; $n++) {
             $free = User::create([
                 'username' => "{$prefix}-username-{$n}",
@@ -544,6 +554,9 @@ class SatelliteMemberService
                 'uplineCode' => $uplineCode === '' ? null : $uplineCode,
                 'RoleID' => self::ROLE_FREE_MEMBER,
                 'SatelliteID' => $satellite->satelliteID,
+                'BranchID' => $owner?->BranchID,
+                'employment_type_id' => $owner?->employment_type_id,
+                'member_type_id' => $owner?->member_type_id ?: 1,
                 'position' => 'Satellite Free Member',
                 'status' => 'Inactive',
                 'isFree' => true,
@@ -553,6 +566,8 @@ class SatelliteMemberService
                 'UserID' => $free->UserID,
                 'satelliteID' => $satellite->satelliteID,
                 'VID' => $activation->VID ?? 1,
+                'employment_type_id' => $free->employment_type_id,
+                'member_type_id' => $free->member_type_id ?: 1,
                 'amount' => $membershipTotal,
                 'type' => 'W',
                 'payment_method' => 'Cash',
@@ -560,6 +575,17 @@ class SatelliteMemberService
                 'ProcessedBy' => Auth::id(),
                 'status' => 'Approved',
                 'isFree' => true,
+            ]);
+
+            // The package already paid for this member, so the activation is
+            // approved on the spot — record it like any other approval or the
+            // free member has no activation_histories row (blank Approved
+            // Date, and hasApprovedActivationHistory() stays false).
+            ActivationHistory::create([
+                'ActivationID' => $freeActivation->ActivationID,
+                'AdminID' => $historyAdminID,
+                'status' => 'Approved',
+                'remarks' => 'Free member provisioned with the satellite membership.',
             ]);
 
             foreach ($fees as $fee) {

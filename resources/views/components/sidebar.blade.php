@@ -251,6 +251,8 @@
 
                      @if(auth()->user()->RoleID != 9)
 
+                      @if(auth()->user()->RoleID == 1)
+
                     <a href="{{ route('satellite-members') }}"
                        class="tf-side-link {{ request()->routeIs('satellite-members') ? 'is-active' : '' }}">
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"
@@ -260,6 +262,7 @@
                         </svg>
                         <span>Satellite Members</span>
                     </a>
+                    @endif
 
                     <a href="{{ route('transaction-list') }}"
                        class="tf-side-link {{ request()->routeIs('transaction-list') ? 'is-active' : '' }}">
@@ -310,18 +313,6 @@
                     </svg>
                     <span>Account Settings</span>
                 </a>
-
-                {{-- @if ($isSatelliteMember)
-                    <a href="{{ route('satellite.portal') }}"
-                       class="tf-side-link {{ request()->routeIs('satellite.portal') ? 'is-active' : '' }}">
-                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"
-                             stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="12" cy="12" r="3" />
-                            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.42 1.42-.06-.06A1.7 1.7 0 0 0 16.44 18a1.7 1.7 0 0 0-1.03 1.56V19.7h-2.02v-.14A1.7 1.7 0 0 0 12.36 18a1.7 1.7 0 0 0-1.88.34l-.06.06L9 16.98l.06-.06A1.7 1.7 0 0 0 9.4 15a1.7 1.7 0 0 0-1.56-1.03H7.7v-2.02h.14A1.7 1.7 0 0 0 9.4 10.92a1.7 1.7 0 0 0-.34-1.88L9 8.98 10.42 7.56l.06.06a1.7 1.7 0 0 0 1.88.34A1.7 1.7 0 0 0 13.39 6.4v-.14h2.02v.14A1.7 1.7 0 0 0 16.44 8a1.7 1.7 0 0 0 1.88-.34l.06-.06 1.42 1.42-.06.06A1.7 1.7 0 0 0 19.4 10.92a1.7 1.7 0 0 0 1.56 1.03h.14v2.02h-.14A1.7 1.7 0 0 0 19.4 15Z" />
-                        </svg>
-                        <span>Satellite Hub</span>
-                    </a>
-                @endif --}}
             </div>
 
         </div>
@@ -422,18 +413,6 @@
                 </svg>
                 <span>Account</span>
             </a>
-
-            {{-- @if ($isSatelliteMember)
-                <a href="{{ route('satellite.portal') }}"
-                   class="tf-dock-link {{ request()->routeIs('satellite.portal') ? 'is-active' : '' }}">
-                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"
-                         stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="3" />
-                        <path d="M19 5l-2 2m-10 0L5 5m0 14 2-2m10 0 2 2M12 2v3m0 14v3M2 12h3m14 0h3" />
-                    </svg>
-                    <span>Satellite</span>
-                </a>
-            @endif --}}
 
         </div>
     </nav>

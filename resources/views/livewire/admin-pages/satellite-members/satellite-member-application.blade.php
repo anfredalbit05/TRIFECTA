@@ -124,16 +124,18 @@
                                     </button>
 
                                     @if (! $activation)
-                                        <button type="button" x-data
-                                                @click="Swal.fire({
+                                        <button type="button"
+                                                @click="SwalFlow.confirm({
                                                     title: 'Activate this satellite?',
-                                                    html: 'A Pending activation for <b>₱{{ number_format((float) ($type?->amount ?? 0), 2) }}</b> will be booked for {{ $member->username }}.',
+                                                    html: 'A Pending activation for <b>₱{{ number_format((float) ($type?->amount ?? 0), 2) }}</b> will be booked for {{ $member->username }}.<br><br>Type <strong>ACTIVATE</strong> to confirm.',
                                                     icon: 'question',
-                                                    showCancelButton: true,
-                                                    confirmButtonText: 'Yes, activate',
-                                                    confirmButtonColor: 'var(--color-primary)',
-                                                    cancelButtonColor: 'var(--color-accent)',
-                                                }).then(r => r.isConfirmed && $wire.activate({{ $member->UserID }}))"
+                                                    requireConfirmWord: 'ACTIVATE',
+                                                    inputPlaceholder: 'ACTIVATE',
+                                                    confirmText: 'Yes, activate',
+                                                    cancelText: 'Cancel',
+                                                    loadingTitle: 'Booking activation...',
+                                                    loadingText: 'Please wait.',
+                                                }, () => $wire.activate({{ $member->UserID }}))"
                                                 wire:loading.attr="disabled"
                                                 class="rounded-lg bg-[var(--color-primary)] px-3 py-1.5 text-xs font-bold text-white hover:opacity-90">
                                             Activate
@@ -363,6 +365,27 @@
                                     </div>
 
                                     <div>
+                                        <label class="{{ $lbl }}">Employment type *</label>
+                                        <select wire:model="employment_type_id" class="{{ $in }}">
+                                            <option value="">Select Employment Type</option>
+                                            @foreach ($employmentTypes as $et)
+                                                <option value="{{ $et->employment_type_id }}">{{ $et->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('employment_type_id') <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
+                                    </div>
+
+                                    <div>
+                                        <label class="{{ $lbl }}">Member type *</label>
+                                        <select wire:model="member_type_id" class="{{ $in }}">
+                                            @foreach ($memberTypes as $mt)
+                                                <option value="{{ $mt->member_type_id }}">{{ $mt->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('member_type_id') <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
+                                    </div>
+
+                                    <div>
                                         <label class="{{ $lbl }}">Contact number</label>
                                         <input type="text" wire:model="contactno" placeholder="09xx xxx xxxx" class="{{ $in }}">
                                         @error('contactno') <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
@@ -560,7 +583,16 @@
                                     Back
                                 </button>
 
-                                <button type="submit"
+                                <button type="button"
+                                        @click="SwalFlow.confirm({
+                                            title: 'Create satellite member?',
+                                            text: 'Save this satellite membership application now?',
+                                            icon: 'question',
+                                            confirmText: 'Yes, create',
+                                            cancelText: 'Cancel',
+                                            loadingTitle: 'Creating satellite member...',
+                                            loadingText: 'Saving the application.',
+                                        }, () => $wire.submit())"
                                         class="rounded-xl bg-[var(--color-primary)] px-5 py-2 text-xs font-bold text-white hover:bg-[var(--color-primary-mid)]">
                                     Create satellite member
                                 </button>
@@ -689,16 +721,18 @@
                         Cancel
                     </button>
 
-                    <button type="button" x-data
-                            @click="Swal.fire({
+                    <button type="button"
+                            @click="SwalFlow.confirm({
                                 title: 'Approve this satellite?',
-                                html: 'This books <b>₱{{ number_format($review['amount'], 2) }}</b> and creates <b>{{ $review['free_members'] }} free members</b> for {{ $review['member']->username }}.',
+                                html: 'This books <b>₱{{ number_format($review['amount'], 2) }}</b> and creates <b>{{ $review['free_members'] }} free members</b> for {{ $review['member']->username }}.<br><br>Type <strong>APPROVE</strong> to confirm.',
                                 icon: 'warning',
-                                showCancelButton: true,
-                                confirmButtonText: 'Yes, approve',
-                                confirmButtonColor: '#059669',
-                                cancelButtonColor: 'var(--color-accent)',
-                            }).then(r => r.isConfirmed && $wire.approve({{ $reviewUserID }}))"
+                                requireConfirmWord: 'APPROVE',
+                                inputPlaceholder: 'APPROVE',
+                                confirmText: 'Yes, approve',
+                                cancelText: 'Cancel',
+                                loadingTitle: 'Approving satellite...',
+                                loadingText: 'Updating records.',
+                            }, () => $wire.approve({{ $reviewUserID }}))"
                             wire:loading.attr="disabled"
                             class="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700">
                         Confirm &amp; approve

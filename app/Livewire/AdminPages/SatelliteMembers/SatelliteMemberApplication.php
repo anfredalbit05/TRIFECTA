@@ -5,6 +5,8 @@ namespace App\Livewire\AdminPages\SatelliteMembers;
 use App\Models\Activation;
 use App\Models\Satellite;
 use App\Models\SatelliteType;
+use App\Models\EmploymentType;
+use App\Models\MemberType;
 use App\Models\User;
 use App\Services\SatelliteMemberService;
 use App\Support\Modules;
@@ -73,6 +75,10 @@ class SatelliteMemberApplication extends Component
     public string $gender = '';
 
     public string $civilstatus = '';
+
+    public ?int $employment_type_id = null;
+
+    public ?int $member_type_id = 1;
 
     /* Step 3 — beneficiaries */
     public const MAX_BENEFICIARIES = 3;
@@ -161,6 +167,11 @@ class SatelliteMemberApplication extends Component
                 'birthdate' => ['nullable', 'date'],
                 'gender' => ['nullable', 'string', 'max:20'],
                 'civilstatus' => ['nullable', 'string', 'max:20'],
+                'employment_type_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('employment_types', 'employment_type_id')],
+                'member_type_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('member_types', 'member_type_id')],
+            ], [
+                'employment_type_id.required' => 'Choose the employment type.',
+                'member_type_id.required' => 'Choose the member type.',
             ]),
             3 => $this->validate([
                 'beneficiaries' => ['array', 'min:1', 'max:'.self::MAX_BENEFICIARIES],
@@ -264,6 +275,8 @@ class SatelliteMemberApplication extends Component
                 'birthdate' => $this->birthdate ?: null,
                 'gender' => $this->gender,
                 'civilstatus' => $this->civilstatus,
+                'employment_type_id' => $this->employment_type_id,
+                'member_type_id' => $this->member_type_id ?: 1,
                 'beneficiaries' => $beneficiaries,
             ]);
 
@@ -300,7 +313,9 @@ class SatelliteMemberApplication extends Component
         $this->reset([
             'firstname', 'middlename', 'lastname', 'username', 'password',
             'email', 'contactno', 'address', 'birthdate', 'gender', 'civilstatus',
+            'employment_type_id', 'member_type_id',
         ]);
+        $this->member_type_id = 1;
         $this->beneficiaries = [['fullname' => '', 'relationship' => '', 'birthdate' => '']];
         $this->resetValidation();
     }
@@ -479,6 +494,8 @@ class SatelliteMemberApplication extends Component
             'types' => $service->satelliteTypes(),
             'sponsors' => $service->sponsors(),
             'fees' => $service->membershipFees(),
+            'employmentTypes' => \App\Models\EmploymentType::orderBy('name')->get(),
+            'memberTypes' => \App\Models\MemberType::orderBy('name')->get(),
             'quote' => $quote,
             'members' => $members,
         ]);
