@@ -181,14 +181,22 @@
                                 </div>
 
 
-                                    @foreach (['policy_effectivity_date' => 'Policy Effectivity Date', 'policy_expiration_date' => 'Policy Expiration Date'] as $f => $l)
-                                        <div>
-                                            @include('livewire.partials.ymd-picker', ['model' => $f, 'label' => $l, 'title' => $l])
-                                            @error($f)
-                                                <p class="mt-1 text-xs font-semibold text-red-600">{{ $message }}</p>
-                                            @enderror
-                                        </div>
-                                    @endforeach
+                               @foreach ([
+    'policy_effectivity_date' => ['Policy Effectivity Date', 0],
+    'policy_expiration_date'  => ['Policy Expiration Date', 1],
+] as $f => [$l, $extraYears])
+    <div>
+        @include('livewire.partials.ymd-picker', [
+            'model'   => $f,
+            'label'   => $l,
+            'title'   => $l,
+            'maxYear' => now()->year + $extraYears, // effectivity = 2026, expiration = 2027
+        ])
+        @error($f)
+            <p class="mt-1 text-xs font-semibold text-red-600">{{ $message }}</p>
+        @enderror
+    </div>
+@endforeach
 
                                     <div class="sm:col-span-2">
                                         <label class="{{ $lbl }}">Cocogen Policy Number</label>

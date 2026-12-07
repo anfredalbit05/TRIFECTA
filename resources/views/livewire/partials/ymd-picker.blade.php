@@ -1,13 +1,14 @@
-{{-- Reusable Year → Month → Day picker. Vars: $model (Livewire property), $label, $title --}}
+{{-- Reusable Year → Month → Day picker. Vars: $model (Livewire property), $label, $title, $maxYear (optional, defaults to current year) --}}
 <div wire:key="dp-{{ $model }}-{{ $userId ?? 'new' }}" class="relative"
     x-data="{
         v: @entangle($model).live, open: false, step: 'year', y: '2000', m: '01', d: '01',
+        maxYear: {{ $maxYear ?? now()->year }},
         months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
         get key() { return { year: 'y', month: 'm', day: 'd' }[this.step] },
         get f() { return `${this.y}-${this.m}-${this.d}` },
         get maxDay() { return new Date(+this.y, +this.m, 0).getDate() },
         get items() {
-            if (this.step === 'year') return Array.from({ length: 100 }, (_, i) => { const v = String(new Date().getFullYear() - i); return { l: v, v } });
+            if (this.step === 'year') return Array.from({ length: 100 }, (_, i) => { const v = String(this.maxYear - i); return { l: v, v } });
             if (this.step === 'month') return this.months.map((l, i) => ({ l, v: String(i + 1).padStart(2, '0') }));
             return Array.from({ length: this.maxDay }, (_, i) => { const v = String(i + 1).padStart(2, '0'); return { l: v, v } });
         },
