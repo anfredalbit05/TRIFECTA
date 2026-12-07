@@ -311,9 +311,17 @@ class SatelliteMemberService
      * Books the Pending activation of an already-created satellite member
      * for its package price (Bronze 75,000 / Silver 150,000 / Gold 250,000).
      */
-    public function activate(int $userID): ?Activation
+    public function activate(int $userID, array $options = []): ?Activation
     {
-        return DB::transaction(function () use ($userID) {
+        $paymentMethod = (string) ($options['payment_method'] ?? 'Cash');
+
+        if (! in_array($paymentMethod, ['Cash', 'GCash', 'Maya', 'Bank Transfer'], true)) {
+            $paymentMethod = 'Cash';
+        }
+
+        $isOnline = $paymentMethod !== 'Cash';
+
+        return DB::transaction(function () use ($userID, $paymentMethod, $isOnline, $options) {
             $member = User::where('UserID', $userID)->lockForUpdate()->first();
 
             if (! $member || (int) $member->RoleID !== self::ROLE_SATELLITE_MEMBER) {
@@ -348,8 +356,11 @@ class SatelliteMemberService
                 'employment_type_id' => $member->employment_type_id,
                 'member_type_id' => $member->member_type_id ?: 1,
                 'amount' => $type->amount,
-                'type' => 'W',
-                'payment_method' => 'Cash',
+                'type' => $isOnline ? 'O' : 'W',
+                'payment_method' => $paymentMethod,
+                'payment_reference' => $isOnline
+                    ? (trim((string) ($options['payment_reference'] ?? '')) ?: null)
+                    : null,
                 'upline_code' => trim((string) $member->uplineCode),
                 'ProcessedBy' => Auth::id(),
                 'status' => 'Pending',

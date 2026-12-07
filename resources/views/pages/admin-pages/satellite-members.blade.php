@@ -22,6 +22,11 @@
         <livewire:admin-pages.satellite-members.satellite-member-application />
     </section>
 
+    {{-- Shared modals used by the satellite table's action buttons --}}
+    <livewire:view-member-modal />
+    <livewire:components.beneficiary-modal />
+    <livewire:components.withdrawal-modal />
+
 </div>
 
 @endsection

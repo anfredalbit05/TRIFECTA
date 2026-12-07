@@ -30,8 +30,9 @@
 
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <div class="sm:col-span-3">
+                                    <label class="mb-1 block text-xs font-bold text-slate-700">Full Name</label>
                                     <input type="text" wire:model="rows.{{ $i }}.fullname"
-                                           placeholder="Full name" @disabled($row['remove'])
+                                           @disabled($row['remove'])
                                            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
                                     @error("rows.$i.fullname") <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                                 </div>
@@ -42,8 +43,9 @@
                                 </div>
 
                                 <div class="sm:col-span-2">
+                                    <label class="mb-1 block text-xs font-bold text-slate-700">Relationship</label>
                                     <input type="text" wire:model="rows.{{ $i }}.relationship"
-                                           placeholder="Relationship" @disabled($row['remove'])
+                                           @disabled($row['remove'])
                                            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
                                     @error("rows.$i.relationship") <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                                 </div>

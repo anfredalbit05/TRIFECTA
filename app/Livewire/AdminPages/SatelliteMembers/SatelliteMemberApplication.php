@@ -7,12 +7,18 @@ use App\Models\Satellite;
 use App\Models\SatelliteType;
 use App\Models\EmploymentType;
 use App\Models\MemberType;
+use App\Models\Setting;
 use App\Models\User;
+use App\Mail\PasswordResetConfirmation;
 use App\Services\SatelliteMemberService;
+use App\Services\WithdrawalWindowService;
 use App\Support\Modules;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Livewire\Component;
 
 /**
@@ -85,6 +91,8 @@ class SatelliteMemberApplication extends Component
 
     public array $beneficiaries = [
         ['fullname' => '', 'relationship' => '', 'birthdate' => ''],
+        ['fullname' => '', 'relationship' => '', 'birthdate' => ''],
+        ['fullname' => '', 'relationship' => '', 'birthdate' => ''],
     ];
 
     /* Step 4 — account */
@@ -93,6 +101,33 @@ class SatelliteMemberApplication extends Component
     public string $password = '';
 
     public string $email = '';
+
+    /*
+    |--------------------------------------------------------------------------
+    | ACTIVATION MODAL (satellite only — the normal member activation is a
+    | separate component and is not touched by any of this)
+    |--------------------------------------------------------------------------
+    */
+
+    public bool $showActivationModal = false;
+
+    public ?int $activationUserID = null;
+
+    public ?int $activationTypeID = null;
+
+    public int $activationStep = 1;
+
+    public string $paymentMethod = 'Cash';
+
+    public string $paymentReference = '';
+
+    public ?int $classificationEmploymentType = null;
+
+    public ?int $classificationMemberType = null;
+
+    public ?User $activationMember = null;
+
+    public ?Satellite $activationSatellite = null;
 
     public function mount(): void
     {
@@ -162,8 +197,8 @@ class SatelliteMemberApplication extends Component
                 'firstname' => ['required', 'string', 'max:100'],
                 'lastname' => ['required', 'string', 'max:100'],
                 'middlename' => ['nullable', 'string', 'max:100'],
-                'contactno' => ['nullable', 'string', 'max:20'],
-                'address' => ['nullable', 'string'],
+                'contactno' => ['nullable', 'digits:11'],
+                'address' => ['required', 'string', 'max:500'],
                 'birthdate' => ['nullable', 'date'],
                 'gender' => ['nullable', 'string', 'max:20'],
                 'civilstatus' => ['nullable', 'string', 'max:20'],
@@ -172,13 +207,10 @@ class SatelliteMemberApplication extends Component
             ], [
                 'employment_type_id.required' => 'Choose the employment type.',
                 'member_type_id.required' => 'Choose the member type.',
+                'address.required' => 'The address is required.',
+                'contactno.digits' => 'The contact number must be exactly 11 digits.',
             ]),
-            3 => $this->validate([
-                'beneficiaries' => ['array', 'min:1', 'max:'.self::MAX_BENEFICIARIES],
-                'beneficiaries.*.fullname' => ['required', 'string', 'max:150'],
-                'beneficiaries.*.relationship' => ['nullable', 'string', 'max:50'],
-                'beneficiaries.*.birthdate' => ['required', 'date'],
-            ]),
+            3 => $this->validateBeneficiaries(),
             4 => $this->validate([
                 'username' => ['required', 'string', 'max:50', 'unique:users,username'],
                 'password' => ['required', 'string', 'min:8'],
@@ -193,6 +225,60 @@ class SatelliteMemberApplication extends Component
     | BENEFICIARIES
     |--------------------------------------------------------------------------
     */
+
+    /**
+     * Beneficiaries are optional: a completely blank row is ignored, but a
+     * row that was started needs the full name and birthdate the schema requires.
+     */
+    private function validateBeneficiaries(): array
+    {
+        $validated = $this->validate([
+            'beneficiaries' => ['array', 'max:'.self::MAX_BENEFICIARIES],
+            'beneficiaries.*.fullname' => ['nullable', 'string', 'max:150'],
+            'beneficiaries.*.relationship' => ['nullable', 'string', 'max:50'],
+            'beneficiaries.*.birthdate' => ['nullable', 'date'],
+        ]);
+
+        $errors = [];
+
+        foreach ($this->beneficiaries as $index => $row) {
+            $fullname = trim((string) ($row['fullname'] ?? ''));
+            $birthdate = trim((string) ($row['birthdate'] ?? ''));
+            $relationship = trim((string) ($row['relationship'] ?? ''));
+
+            if ($fullname === '' && $birthdate === '' && $relationship === '') {
+                continue;
+            }
+
+            if ($fullname === '') {
+                $errors["beneficiaries.{$index}.fullname"] = 'Full name is required when this beneficiary is filled in.';
+            }
+
+            if ($birthdate === '') {
+                $errors["beneficiaries.{$index}.birthdate"] = 'Birthdate is required when this beneficiary is filled in.';
+            }
+        }
+
+        if ($errors !== []) {
+            throw \Illuminate\Validation\ValidationException::withMessages($errors);
+        }
+
+        return $validated;
+    }
+
+    /** Clear one beneficiary slot without deleting the row. */
+    public function clearBeneficiary(int $index): void
+    {
+        if (! isset($this->beneficiaries[$index])) {
+            return;
+        }
+
+        $this->beneficiaries[$index] = ['fullname' => '', 'relationship' => '', 'birthdate' => ''];
+
+        $this->resetValidation("beneficiaries.{$index}.fullname");
+        $this->resetValidation("beneficiaries.{$index}.birthdate");
+        $this->resetValidation("beneficiaries.{$index}.relationship");
+    }
 
     public function addBeneficiary(): void
     {
@@ -216,6 +302,278 @@ class SatelliteMemberApplication extends Component
 
     /*
     |--------------------------------------------------------------------------
+    | REAL-TIME FORMATTING
+    |--------------------------------------------------------------------------
+    */
+
+    /** Contact number keeps the same 11-digit (09xxxxxxxxx) shape as the
+     *  normal member application modal. */
+    public function updated($property, $value): void
+    {
+        if ($property !== 'contactno') {
+            return;
+        }
+
+        $v = (string) $value;
+
+        if (trim($v) === '') {
+            $this->contactno = '';
+
+            return;
+        }
+
+        if (str_starts_with($v, '+63')) {
+            $v = '09'.substr($v, 3);
+        } elseif (str_starts_with($v, '63') && strlen($v) === 12) {
+            $v = '0'.substr($v, 2);
+        }
+
+        $v = preg_replace('/\D/', '', $v);
+
+        if ($v !== '' && $v[0] !== '0') {
+            $v = '0'.$v;
+        }
+
+        if (strlen($v) > 1 && $v[1] !== '9') {
+            $v = '09'.substr($v, 2);
+        }
+
+        $this->contactno = substr($v, 0, 11);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | ACTIVATION MODAL
+    |--------------------------------------------------------------------------
+    */
+
+    public function openActivationModal(int $userID, SatelliteMemberService $service): void
+    {
+        if (! Modules::can(Modules::SATELLITE_MEMBERS, 'update')) {
+            $this->dispatch('swal:error', [
+                'title' => 'Not Allowed',
+                'text' => 'You do not have permission to activate satellite members.',
+            ]);
+
+            return;
+        }
+
+        $member = $this->satelliteMember($userID);
+
+        if (! $member) {
+            $this->dispatch('swal:error', [
+                'title' => 'Invalid Member',
+                'text' => 'The selected user is not a satellite member.',
+            ]);
+
+            return;
+        }
+
+        if ($member->activations()->whereIn('status', ['Pending', 'Approved'])->exists()) {
+            $this->dispatch('swal:error', [
+                'title' => 'Already Activated',
+                'text' => 'This satellite member already has a pending or approved activation.',
+            ]);
+
+            return;
+        }
+
+        $satellite = Satellite::where('UserID', $member->UserID)
+            ->latest('satelliteID')
+            ->first();
+
+        if (! $satellite) {
+            $this->dispatch('swal:error', [
+                'title' => 'No Satellite Record',
+                'text' => 'This account has no satellite row yet.',
+            ]);
+
+            return;
+        }
+
+        $this->resetValidation();
+        $this->activationUserID = (int) $member->UserID;
+        $this->activationMember = $member->load('beneficiaries');
+        $this->activationSatellite = $satellite;
+        $this->activationTypeID = (int) $satellite->satellite_typeID;
+        $this->classificationEmploymentType = $member->employment_type_id
+            ? (int) $member->employment_type_id
+            : null;
+        $this->classificationMemberType = $member->member_type_id
+            ? (int) $member->member_type_id
+            : null;
+        $this->paymentMethod = 'Cash';
+        $this->paymentReference = '';
+        $this->activationStep = 1;
+        $this->showActivationModal = true;
+    }
+
+    public function closeActivationModal(): void
+    {
+        $this->showActivationModal = false;
+        $this->activationUserID = null;
+        $this->activationMember = null;
+        $this->activationSatellite = null;
+        $this->activationStep = 1;
+        $this->paymentReference = '';
+    }
+
+    public function nextActivationStep(): void
+    {
+        if (! $this->validateActivationStep($this->activationStep)) {
+            return;
+        }
+
+        $this->activationStep = min(4, $this->activationStep + 1);
+    }
+
+    public function previousActivationStep(): void
+    {
+        $this->activationStep = max(1, $this->activationStep - 1);
+    }
+
+    private function activationStepRules(int $step): array
+    {
+        return match ($step) {
+            1 => [
+                'activationTypeID' => [
+                    'required',
+                    'integer',
+                    Rule::exists('satellite_types', 'SatelliteTypeID')->where('status', 'Active'),
+                ],
+            ],
+            2 => [
+                'paymentMethod' => ['required', Rule::in(['Cash', 'GCash', 'Maya', 'Bank Transfer'])],
+                'paymentReference' => [
+                    Rule::requiredIf($this->paymentMethod !== 'Cash'),
+                    'nullable',
+                    'string',
+                    'max:100',
+                ],
+            ],
+            3 => [
+                'classificationEmploymentType' => [
+                    'nullable',
+                    'integer',
+                    Rule::exists('employment_types', 'employment_type_id'),
+                ],
+                'classificationMemberType' => [
+                    'nullable',
+                    'integer',
+                    Rule::exists('member_types', 'member_type_id')->where('status', 'Active'),
+                ],
+            ],
+            default => [],
+        };
+    }
+
+    private function validateActivationStep(int $step): bool
+    {
+        if ($step >= 4) {
+            return true;
+        }
+
+        try {
+            $this->validate($this->activationStepRules($step));
+
+            return true;
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->dispatch('swal:error', [
+                'title' => 'Missing Information',
+                'text' => $e->validator->errors()->first(),
+            ]);
+
+            return false;
+        }
+    }
+
+    public function bookActivation(SatelliteMemberService $service): void
+    {
+        if (! Modules::can(Modules::SATELLITE_MEMBERS, 'update')) {
+            $this->dispatch('swal:error', [
+                'title' => 'Not Allowed',
+                'text' => 'You do not have permission to activate satellite members.',
+            ]);
+
+            return;
+        }
+
+        if (! $this->activationUserID || ! $this->activationSatellite) {
+            $this->dispatch('swal:error', [
+                'title' => 'No Member Selected',
+                'text' => 'Open the activation form from the table first.',
+            ]);
+
+            return;
+        }
+
+        foreach ([1, 2, 3] as $step) {
+            if (! $this->validateActivationStep($step)) {
+                $this->activationStep = $step;
+
+                return;
+            }
+        }
+
+        $member = $this->satelliteMember((int) $this->activationUserID);
+
+        if (! $member) {
+            $this->dispatch('swal:error', [
+                'title' => 'Invalid Member',
+                'text' => 'The selected user is not a satellite member.',
+            ]);
+
+            return;
+        }
+
+        try {
+            if ((int) $this->activationSatellite->satellite_typeID !== (int) $this->activationTypeID) {
+                $this->activationSatellite->update([
+                    'satellite_typeID' => (int) $this->activationTypeID,
+                ]);
+            }
+
+            $member->update([
+                'SatelliteID' => (int) $this->activationTypeID,
+                'employment_type_id' => $this->classificationEmploymentType ?: null,
+                'member_type_id' => $this->classificationMemberType ?: null,
+            ]);
+
+            $activation = $service->activate($member->UserID, [
+                'payment_method' => $this->paymentMethod,
+                'payment_reference' => $this->paymentReference,
+            ]);
+
+            if (! $activation) {
+                $this->dispatch('swal:error', [
+                    'title' => 'Cannot activate',
+                    'text' => 'This satellite member has no open package to activate.',
+                ]);
+
+                return;
+            }
+
+            $this->closeActivationModal();
+
+            $this->dispatch('swal:success', [
+                'title' => 'Activation booked',
+                'text' => 'A Pending activation for ₱'.number_format((float) $activation->amount, 2).' is waiting for approval.',
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Satellite activation booking failed.', [
+                'error' => $e->getMessage(),
+                'line' => $e->getLine(),
+            ]);
+
+            $this->dispatch('swal:error', [
+                'title' => 'Activation failed',
+                'text' => 'Something went wrong while booking the satellite activation.',
+            ]);
+        }
+    }
+
+    /*
+    |--------------------------------------------------------------------------
     | SUBMIT
     |--------------------------------------------------------------------------
     */
@@ -233,30 +591,14 @@ class SatelliteMemberApplication extends Component
 
         $this->validateStep(1);
         $this->validateStep(2);
+        $this->validateStep(3);
         $this->validateStep(4);
 
+        // Beneficiaries are optional — blank rows are simply not saved.
         $filled = array_filter(
             $this->beneficiaries,
             fn ($row) => filled($row['fullname'] ?? null)
         );
-
-        if ($filled === []) {
-            $this->addError('beneficiaries.0.fullname', 'Add at least one beneficiary.');
-
-            return;
-        }
-
-        // beneficiaries.birthdate is NOT NULL, so it is required per row.
-        foreach (array_keys($filled) as $index) {
-            if (blank($this->beneficiaries[$index]['birthdate'] ?? null)) {
-                $this->addError(
-                    "beneficiaries.{$index}.birthdate",
-                    'Beneficiary birthdate is required.'
-                );
-
-                return;
-            }
-        }
 
         $beneficiaries = array_values($filled);
 
@@ -316,7 +658,11 @@ class SatelliteMemberApplication extends Component
             'employment_type_id', 'member_type_id',
         ]);
         $this->member_type_id = 1;
-        $this->beneficiaries = [['fullname' => '', 'relationship' => '', 'birthdate' => '']];
+        $this->beneficiaries = [
+            ['fullname' => '', 'relationship' => '', 'birthdate' => ''],
+            ['fullname' => '', 'relationship' => '', 'birthdate' => ''],
+            ['fullname' => '', 'relationship' => '', 'birthdate' => ''],
+        ];
         $this->resetValidation();
     }
 
@@ -372,8 +718,28 @@ class SatelliteMemberApplication extends Component
 
         $type = SatelliteType::find((int) $satellite->satellite_typeID);
 
+        $this->loadFreeMemberRows((int) $satellite->satelliteID);
+
+        $this->freeMembersUserID = $userID;
+        $this->freeMembersPackage = ($type?->type_name ?? 'Satellite').' · '.$satellite->satellite_name;
+        $this->showFreeMembersModal = true;
+    }
+
+    public function closeFreeMembers(): void
+    {
+        $this->showFreeMembersModal = false;
+        $this->freeMembersUserID = null;
+        $this->freeMemberRows = [];
+        $this->freeMembersPackage = '';
+    }
+
+    /**
+     * Reloads the free members listed in the modal.
+     */
+    private function loadFreeMemberRows(int $satelliteID): void
+    {
         $this->freeMemberRows = User::query()
-            ->where('SatelliteID', $satellite->satelliteID)
+            ->where('SatelliteID', $satelliteID)
             ->where('isFree', true)
             ->with(['activations' => fn ($q) => $q->latest('ActivationID')])
             ->orderBy('UserID')
@@ -387,18 +753,359 @@ class SatelliteMemberApplication extends Component
                 'referral' => $u->referralCode,
             ])
             ->all();
-
-        $this->freeMembersUserID = $userID;
-        $this->freeMembersPackage = ($type?->type_name ?? 'Satellite').' · '.$satellite->satellite_name;
-        $this->showFreeMembersModal = true;
     }
 
-    public function closeFreeMembers(): void
+    /**
+     * Changes a free member's account status (Active / Inactive) from the modal.
+     * This only touches users.status — the activation record is left untouched.
+     */
+    public function setFreeMemberStatus(int $userID, string $status): void
     {
-        $this->showFreeMembersModal = false;
-        $this->freeMembersUserID = null;
-        $this->freeMemberRows = [];
-        $this->freeMembersPackage = '';
+        if (! Modules::can(Modules::SATELLITE_MEMBERS, 'update')) {
+            $this->dispatch('swal:error', [
+                'title' => 'Not Allowed',
+                'text' => 'You do not have permission to update free members.',
+            ]);
+
+            return;
+        }
+
+        $satellite = $this->freeMembersUserID
+            ? Satellite::where('UserID', $this->freeMembersUserID)->first()
+            : null;
+
+        if (! $satellite) {
+            $this->dispatch('swal:error', [
+                'title' => 'No satellite record',
+                'text' => 'The selected satellite could not be found.',
+            ]);
+
+            return;
+        }
+
+        $free = User::where('UserID', $userID)
+            ->where('SatelliteID', $satellite->satelliteID)
+            ->where('isFree', true)
+            ->first();
+
+        if (! $free) {
+            $this->dispatch('swal:error', [
+                'title' => 'Not Found',
+                'text' => 'This free member does not belong to the selected satellite.',
+            ]);
+
+            return;
+        }
+
+        $status = ucfirst(strtolower(trim($status)));
+
+        if (! in_array($status, ['Active', 'Inactive'], true)) {
+            $this->dispatch('swal:error', [
+                'title' => 'Invalid Status',
+                'text' => 'Account status must be Active or Inactive.',
+            ]);
+
+            return;
+        }
+
+        $free->status = $status;
+        $free->save();
+
+        Log::info('Free member account status changed from Satellite Members page.', [
+            'UserID' => $free->UserID,
+            'status' => $free->status,
+            'updated_by' => Auth::id(),
+        ]);
+
+        $this->loadFreeMemberRows((int) $satellite->satelliteID);
+
+        $this->dispatch('swal:success', [
+            'title' => 'Status Updated',
+            'text' => "{$free->username}'s account status is now {$free->status}.",
+        ]);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | MEMBER ACTIONS (same set as the Member Registry table)
+    |--------------------------------------------------------------------------
+    */
+
+    private function satelliteMember(int $userID): ?User
+    {
+        return User::where('UserID', $userID)
+            ->where('RoleID', SatelliteMemberService::ROLE_SATELLITE_MEMBER)
+            ->first();
+    }
+
+    public function viewMember(int $userID): void
+    {
+        if (! Modules::can(Modules::SATELLITE_MEMBERS, 'read')) {
+            return;
+        }
+
+        $member = $this->satelliteMember($userID);
+
+        if (! $member) {
+            $this->dispatch('swal:error', [
+                'title' => 'Invalid Member',
+                'text' => 'The selected user is not a satellite member.',
+            ]);
+
+            return;
+        }
+
+        $this->dispatch('open-view-member', UserID: (int) $member->UserID);
+    }
+
+    public function editMember(int $userID): void
+    {
+        if (! Modules::can(Modules::SATELLITE_MEMBERS, 'update')) {
+            return;
+        }
+
+        $member = $this->satelliteMember($userID);
+
+        if (! $member) {
+            $this->dispatch('swal:error', [
+                'title' => 'Invalid Member',
+                'text' => 'The selected user is not a satellite member.',
+            ]);
+
+            return;
+        }
+
+        $this->dispatch('open-update-member', UserID: (int) $member->UserID);
+    }
+
+    public function openBeneficiaries(int $userID): void
+    {
+        if (! Modules::can(Modules::SATELLITE_MEMBERS, 'update')) {
+            return;
+        }
+
+        $member = $this->satelliteMember($userID);
+
+        if (! $member) {
+            $this->dispatch('swal:error', [
+                'title' => 'Invalid Member',
+                'text' => 'The selected user is not a satellite member.',
+            ]);
+
+            return;
+        }
+
+        $this->dispatch('open-beneficiary-modal', UserID: (int) $member->UserID);
+    }
+
+    public function openWithdrawalModal(int $userID): void
+    {
+        if (! Modules::can(Modules::SATELLITE_MEMBERS, 'update')) {
+            $this->dispatch('swal:error', [
+                'title' => 'Not Allowed',
+                'text' => 'You do not have permission to create a withdrawal request.',
+            ]);
+
+            return;
+        }
+
+        $member = $this->satelliteMember($userID);
+
+        if (! $member) {
+            $this->dispatch('swal:error', [
+                'title' => 'Invalid Member',
+                'text' => 'The selected user is not a satellite member.',
+            ]);
+
+            return;
+        }
+
+        if (! $this->isWithdrawalActive()) {
+            $this->dispatch('swal:error', [
+                'title' => 'Withdrawals Unavailable',
+                'text' => 'Withdrawals are currently disabled by the administrator.',
+            ]);
+
+            return;
+        }
+
+        $window = $this->withdrawalWindow();
+
+        if (! $window['open']) {
+            $this->dispatch('swal:error', [
+                'title' => 'Withdrawal Window Closed',
+                'text' => $window['message'],
+            ]);
+
+            return;
+        }
+
+        $this->dispatch('open-admin-withdrawal-modal', userID: (int) $member->UserID);
+    }
+
+    public function isWithdrawalActive(): bool
+    {
+        return filter_var(
+            Setting::where('name', 'activate_withdrawal')->value('value'),
+            FILTER_VALIDATE_BOOLEAN
+        );
+    }
+
+    public function withdrawalWindow(): array
+    {
+        return app(WithdrawalWindowService::class)->status();
+    }
+
+    private function passwordPolicy(): array
+    {
+        $applied = Password::default()->appliedRules();
+
+        return [
+            'min' => (int) $applied['min'],
+            'mixedCase' => (bool) $applied['mixedCase'],
+            'letters' => (bool) $applied['letters'],
+            'numbers' => (bool) $applied['numbers'],
+            'symbols' => (bool) $applied['symbols'],
+            'uncompromised' => (bool) $applied['uncompromised'],
+        ];
+    }
+
+    private function passwordPolicyHint(array $policy): string
+    {
+        $parts = ['at least '.$policy['min'].' characters'];
+
+        if ($policy['mixedCase']) {
+            $parts[] = 'uppercase and lowercase letters';
+        } elseif ($policy['letters']) {
+            $parts[] = 'letters';
+        }
+
+        if ($policy['numbers']) {
+            $parts[] = 'numbers';
+        }
+
+        if ($policy['symbols']) {
+            $parts[] = 'symbols';
+        }
+
+        return 'Must contain '.implode(', ', $parts).'.';
+    }
+
+    public function promptMemberPasswordReset(int $userID): void
+    {
+        if (! Modules::can(Modules::SATELLITE_MEMBERS, 'update')) {
+            $this->dispatch('swal:error', [
+                'title' => 'Not Allowed',
+                'text' => 'You do not have permission to reset member passwords.',
+            ]);
+
+            return;
+        }
+
+        $member = $this->satelliteMember($userID);
+
+        if (! $member) {
+            $this->dispatch('swal:error', [
+                'title' => 'Invalid Member',
+                'text' => 'The selected user is not a satellite member.',
+            ]);
+
+            return;
+        }
+
+        $policy = $this->passwordPolicy();
+
+        $this->dispatch(
+            'set-member-password',
+            id: $member->UserID,
+            name: trim(($member->firstname ?? '').' '.($member->lastname ?? '')),
+            policy: $policy,
+            hint: $this->passwordPolicyHint($policy),
+        );
+    }
+
+    public function resetMemberPassword(int $userID, string $password): void
+    {
+        if (! Modules::can(Modules::SATELLITE_MEMBERS, 'update')) {
+            $this->dispatch('swal:error', [
+                'title' => 'Not Allowed',
+                'text' => 'You do not have permission to reset member passwords.',
+            ]);
+
+            return;
+        }
+
+        $member = $this->satelliteMember($userID);
+
+        if (! $member) {
+            $this->dispatch('swal:error', [
+                'title' => 'Invalid Member',
+                'text' => 'The selected user is not a satellite member.',
+            ]);
+
+            return;
+        }
+
+        $validator = Validator::make(
+            ['password' => $password],
+            ['password' => ['required', 'string', Password::default()]]
+        );
+
+        if ($validator->fails()) {
+            $this->dispatch('swal:error', [
+                'title' => 'Password Requirements Not Met',
+                'text' => $validator->errors()->first('password'),
+            ]);
+
+            return;
+        }
+
+        try {
+            $member->update(['password' => $password]);
+
+            Log::info('Admin reset satellite member password', [
+                'member_user_id' => $member->UserID,
+                'reset_by' => Auth::id(),
+            ]);
+
+            $emailSent = false;
+
+            if (filled($member->email)) {
+                try {
+                    Mail::to($member->email)->send(
+                        new PasswordResetConfirmation($member, $password)
+                    );
+
+                    $emailSent = true;
+                } catch (\Throwable $e) {
+                    Log::error('Failed to email satellite member about password reset', [
+                        'member_user_id' => $member->UserID,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            $name = trim(($member->firstname ?? '').' '.($member->lastname ?? ''));
+
+            $text = $emailSent
+                ? "{$name}'s password has been changed successfully. A confirmation email containing the new password was sent to {$member->email}."
+                : "{$name}'s password has been changed successfully to: {$password}. No email is on file, so please share the new password with the member.";
+
+            $this->dispatch('swal:success', [
+                'title' => 'Password Updated!',
+                'text' => $text,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Satellite member password reset failed', [
+                'member_user_id' => $member->UserID,
+                'error' => $e->getMessage(),
+            ]);
+
+            $this->dispatch('swal:error', [
+                'title' => 'Error',
+                'text' => 'Something went wrong while updating the password.',
+            ]);
+        }
     }
 
     public function activate(int $userID, SatelliteMemberService $service): void
@@ -495,9 +1202,15 @@ class SatelliteMemberApplication extends Component
             'sponsors' => $service->sponsors(),
             'fees' => $service->membershipFees(),
             'employmentTypes' => \App\Models\EmploymentType::orderBy('name')->get(),
-            'memberTypes' => \App\Models\MemberType::orderBy('name')->get(),
+            'memberTypes' => \App\Models\MemberType::where('status', 'Active')->orderBy('name')->get(),
+            'activationTypes' => $this->showActivationModal ? $service->satelliteTypes() : collect(),
+            'activationQuote' => $this->showActivationModal ? $service->quote($this->activationTypeID) : null,
             'quote' => $quote,
             'members' => $members,
+            'isWithdrawalActive' => $this->isWithdrawalActive(),
+            'withdrawalWindow' => $this->withdrawalWindow(),
+            'canRead' => Modules::can(Modules::SATELLITE_MEMBERS, 'read'),
+            'canUpdate' => Modules::can(Modules::SATELLITE_MEMBERS, 'update'),
         ]);
     }
 }

@@ -54,54 +54,62 @@
             </button>
         </div>
 
+        <style>
+            /* Same filled primary header as the Member Registry table. */
+            #satellite-members-table thead tr {
+                background: var(--color-primary) !important;
+            }
+
+            #satellite-members-table thead th {
+                color: #ffffff !important;
+                border-bottom-color: rgba(255, 255, 255, .22) !important;
+            }
+        </style>
+
         <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-                <thead class="bg-slate-100 text-left text-[11px] font-black uppercase tracking-wide text-slate-600">
+            <table id="satellite-members-table" class="satellite-members-table w-full text-sm">
+                <thead>
                     <tr>
-                        <th class="px-4 py-3">Member</th>
-                        <th class="px-4 py-3">Package</th>
-                        <th class="px-4 py-3">Satellite ID</th>
-                        <th class="px-4 py-3">Upline</th>
-                        <th class="px-4 py-3">Status</th>
-                        <th class="px-4 py-3">Activation</th>
-                        <th class="px-4 py-3 text-right">Action</th>
+                        <th class="whitespace-nowrap bg-[var(--color-primary)] px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-white">#</th>
+                        <th class="whitespace-nowrap bg-[var(--color-primary)] px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-white">Member</th>
+                        <th class="whitespace-nowrap bg-[var(--color-primary)] px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-white">Package</th>
+                        <th class="whitespace-nowrap bg-[var(--color-primary)] px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-white">Upline</th>
+                        <th class="whitespace-nowrap bg-[var(--color-primary)] px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-white">Status</th>
+                        <th class="whitespace-nowrap bg-[var(--color-primary)] px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-white">Activation</th>
+                        <th class="whitespace-nowrap bg-[var(--color-primary)] px-4 py-3.5 text-center text-xs font-semibold uppercase tracking-wider text-white">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse ($members as $member)
-                        @php($activation = $member->activations->first())
-                        <tr class="border-t border-slate-100">
-                            <td class="px-4 py-3">
-                                <p class="font-bold text-slate-900">
+                        @php $activation = $member->activations->first(); @endphp
+                        <tr wire:key="satellite-row-{{ $member->UserID }}" class="border-t border-slate-100">
+                            <td class="member-number px-4 py-3">{{ $loop->iteration }}</td>
+                            <td class="member-name-cell px-4 py-3">
+                                <div class="font-semibold text-slate-900">
                                     {{ trim($member->firstname.' '.$member->middlename.' '.$member->lastname) }}
-                                </p>
-                                <p class="text-xs text-slate-500">{{ $member->username }}</p>
+                                    ({{ $member->referralCode }})
+                                </div>
                             </td>
                             <td class="px-4 py-3">
-                                @php($type = \App\Models\SatelliteType::find($member->satellite?->satellite_typeID))
-                                <p class="font-semibold text-slate-800">{{ $type?->type_name ?? '—' }}</p>
-                                <p class="text-xs text-slate-500">{{ $member->satellite?->satellite_name ?? '—' }}</p>
+                                @php $type = \App\Models\SatelliteType::find($member->satellite?->satellite_typeID); @endphp
+                                <span class="font-semibold text-slate-800">{{ $type?->type_name ?? '—' }}</span>
                             </td>
-                            <td class="px-4 py-3 font-mono text-xs text-slate-600">
-                                #{{ $member->SatelliteID }}
-                            </td>
-                            <td class="px-4 py-3 font-mono text-xs text-slate-600">
+                            <td class="member-contact px-4 py-3 font-mono text-xs">
                                 {{ $member->uplineCode ?: '—' }}
                             </td>
                             <td class="px-4 py-3">
                                 <span @class([
-                                    'rounded-full px-2.5 py-1 text-[11px] font-bold',
-                                    'bg-emerald-100 text-emerald-700' => strtolower((string) $member->status) === 'active',
-                                    'bg-amber-100 text-amber-700' => strtolower((string) $member->status) !== 'active',
+                                    'status-badge',
+                                    'status-active' => strtolower((string) $member->status) === 'active',
+                                    'status-inactive' => strtolower((string) $member->status) !== 'active',
                                 ])>{{ $member->status }}</span>
                             </td>
                             <td class="px-4 py-3">
                                 @if ($activation)
                                     <span @class([
-                                        'rounded-full px-2.5 py-1 text-[11px] font-bold',
-                                        'bg-emerald-100 text-emerald-700' => $activation->status === 'Approved',
-                                        'bg-amber-100 text-amber-700' => $activation->status === 'Pending',
-                                        'bg-rose-100 text-rose-700' => $activation->status === 'Rejected',
+                                        'status-badge',
+                                        'status-active' => $activation->status === 'Approved',
+                                        'status-inactive' => $activation->status !== 'Approved',
                                     ])>{{ $activation->status }}</span>
                                     <p class="mt-1 text-xs text-slate-500">
                                         ₱{{ number_format((float) $activation->amount, 2) }}
@@ -110,8 +118,34 @@
                                     <span class="text-xs text-slate-400">Not activated</span>
                                 @endif
                             </td>
-                            <td class="px-4 py-3 text-right">
-                                <div class="flex flex-wrap items-center justify-end gap-2">
+                            <td class="member-actions-cell px-4 py-3">
+                                <div class="member-actions">
+                                    @if ($canRead)
+                                        <x-action-btn icon="view" tone="view"
+                                            wire:click="viewMember({{ $member->UserID }})"
+                                            title="View satellite details" />
+                                    @endif
+
+                                    @if ($canUpdate)
+                                        <x-action-btn icon="edit" tone="edit"
+                                            wire:click="editMember({{ $member->UserID }})"
+                                            title="Edit satellite details" />
+
+                                        <x-action-btn icon="key" tone="key"
+                                            wire:click="promptMemberPasswordReset({{ $member->UserID }})"
+                                            title="Change password" />
+
+                                        <x-action-btn icon="access" tone="access"
+                                            wire:click="openBeneficiaries({{ $member->UserID }})"
+                                            title="Edit beneficiaries" />
+
+                                        @if ($isWithdrawalActive)
+                                            <x-action-btn icon="withdraw" tone="withdraw"
+                                                wire:click="openWithdrawalModal({{ $member->UserID }})"
+                                                title="{{ $withdrawalWindow['open'] ? 'Create withdrawal request' : $withdrawalWindow['message'] }}" />
+                                        @endif
+                                    @endif
+
                                     <button type="button"
                                             wire:click="openFreeMembers({{ $member->UserID }})"
                                             wire:loading.attr="disabled"
@@ -125,20 +159,10 @@
 
                                     @if (! $activation)
                                         <button type="button"
-                                                @click="SwalFlow.confirm({
-                                                    title: 'Activate this satellite?',
-                                                    html: 'A Pending activation for <b>₱{{ number_format((float) ($type?->amount ?? 0), 2) }}</b> will be booked for {{ $member->username }}.<br><br>Type <strong>ACTIVATE</strong> to confirm.',
-                                                    icon: 'question',
-                                                    requireConfirmWord: 'ACTIVATE',
-                                                    inputPlaceholder: 'ACTIVATE',
-                                                    confirmText: 'Yes, activate',
-                                                    cancelText: 'Cancel',
-                                                    loadingTitle: 'Booking activation...',
-                                                    loadingText: 'Please wait.',
-                                                }, () => $wire.activate({{ $member->UserID }}))"
+                                                wire:click="openActivationModal({{ $member->UserID }})"
                                                 wire:loading.attr="disabled"
-                                                class="rounded-lg bg-[var(--color-primary)] px-3 py-1.5 text-xs font-bold text-white hover:opacity-90">
-                                            Activate
+                                                class="member-action member-action-activate">
+                                            Activate Membership
                                         </button>
                                     @elseif ($activation->status === 'Pending')
                                         <button type="button"
@@ -350,6 +374,7 @@
                                             <option value="">Select Gender</option>
                                             <option value="Male">Male</option>
                                             <option value="Female">Female</option>
+                                            <option value="Other">Other</option>
                                         </select>
                                     </div>
 
@@ -387,12 +412,12 @@
 
                                     <div>
                                         <label class="{{ $lbl }}">Contact number</label>
-                                        <input type="text" wire:model="contactno" placeholder="09xx xxx xxxx" class="{{ $in }}">
+                                        <input type="text" wire:model.live="contactno" maxlength="11" inputmode="numeric" placeholder="09xx xxx xxxx" class="{{ $in }}">
                                         @error('contactno') <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
                                     </div>
 
                                     <div class="sm:col-span-2">
-                                        <label class="{{ $lbl }}">Address</label>
+                                        <label class="{{ $lbl }}">Address *</label>
                                         <input type="text" wire:model="address" placeholder="Street, barangay, city" class="{{ $in }}">
                                         @error('address') <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
                                     </div>
@@ -418,47 +443,56 @@
                         <div class="space-y-7">
 
                             <div class="space-y-4">
-                                {!! $head('Beneficiaries', 'Up to three. At least one is required; full name and birthdate are mandatory.') !!}
-
-                                @if (count($beneficiaries) < \App\Livewire\AdminPages\SatelliteMembers\SatelliteMemberApplication::MAX_BENEFICIARIES)
-                                    <button type="button" wire:click="addBeneficiary"
-                                            class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
-                                        + Add beneficiary
-                                    </button>
-                                @endif
-
-                                <div class="space-y-3">
-                                    @foreach ($beneficiaries as $index => $beneficiary)
-                                        <div class="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-4" wire:key="beneficiary-{{ $index }}">
-                                            <div class="sm:col-span-2">
-                                                <label class="{{ $lbl }}">Full name *</label>
-                                                <input type="text" wire:model="beneficiaries.{{ $index }}.fullname" class="{{ $in }}">
-                                                @error('beneficiaries.'.$index.'.fullname')
-                                                    <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p>
-                                                @enderror
-                                            </div>
-
-                                            <div>
-                                                <label class="{{ $lbl }}">Relationship</label>
-                                                <input type="text" wire:model="beneficiaries.{{ $index }}.relationship" class="{{ $in }}">
-                                            </div>
-
-                                            <div>
-                                                @include('livewire.partials.ymd-picker', ['model' => "beneficiaries.$index.birthdate", 'label' => 'Birthdate *', 'title' => 'Select Beneficiary Birthdate'])
-                                                @error('beneficiaries.'.$index.'.birthdate')
-                                                    <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p>
-                                                @enderror
-                                            </div>
-
-                                            @if (count($beneficiaries) > 1)
-                                                <button type="button" wire:click="removeBeneficiary({{ $index }})"
-                                                        class="justify-self-start text-xs font-bold text-rose-600 sm:col-span-4">
-                                                    Remove
-                                                </button>
-                                            @endif
-                                        </div>
-                                    @endforeach
+                                <div class="flex items-center justify-between rounded-xl bg-[var(--color-primary)] px-4 py-2.5 shadow-sm">
+                                    <div>
+                                        <h3 class="text-xs font-bold uppercase tracking-wider text-white sm:text-sm">Beneficiary Information</h3>
+                                        <p class="mt-0.5 text-[10px] text-slate-200">All three slots are optional — leave a slot blank if you do not need it.</p>
+                                    </div>
+                                    <span class="hidden text-[10px] uppercase text-slate-200 sm:block">Up to 3 Dependents</span>
                                 </div>
+
+                                @foreach ($beneficiaries as $index => $beneficiary)
+                                    <div wire:key="beneficiary-{{ $index }}"
+                                        class="relative grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 pt-12 sm:grid-cols-2 sm:p-4 sm:pt-12 lg:grid-cols-3">
+                                        <div class="absolute left-4 top-3 flex items-center gap-2">
+                                            <span class="flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--color-primary)] px-2 text-[10px] font-bold text-white">{{ $index + 1 }}</span>
+                                            <span class="text-xs font-bold text-slate-600">Beneficiary {{ $index + 1 }}</span>
+                                        </div>
+
+                                        <button type="button"
+                                                @click="SwalFlow.confirm({
+                                                    title: 'Clear Beneficiary {{ $index + 1 }}?',
+                                                    text: 'This will clear the entered details for Beneficiary {{ $index + 1 }}.',
+                                                    icon: 'warning',
+                                                    confirmText: 'Clear',
+                                                    cancelText: 'Cancel',
+                                                }, () => $wire.clearBeneficiary({{ $index }}))"
+                                                class="absolute right-3 top-3 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-600 shadow-sm transition hover:bg-rose-50">
+                                            Clear
+                                        </button>
+
+                                        <div>
+                                            <label class="{{ $lbl }}">Full Name</label>
+                                            <input type="text" wire:model="beneficiaries.{{ $index }}.fullname"
+                                                    placeholder="Full name of beneficiary" class="{{ $in }}">
+                                            @error('beneficiaries.'.$index.'.fullname')
+                                                <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p>
+                                            @enderror
+                                        </div>
+
+                                        @include('livewire.partials.ymd-picker', ['model' => "beneficiaries.$index.birthdate", 'label' => 'Birthdate', 'title' => 'Select Beneficiary Birthdate'])
+
+                                        <div>
+                                            <label class="{{ $lbl }}">Relationship</label>
+                                            <input type="text" wire:model="beneficiaries.{{ $index }}.relationship"
+                                                    placeholder="Father, Mother, Spouse..." class="{{ $in }}">
+                                        </div>
+
+                                        @error('beneficiaries.'.$index.'.birthdate')
+                                            <p class="text-xs font-semibold text-rose-600 sm:col-span-3">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                @endforeach
                             </div>
 
                             <div class="flex justify-between border-t border-slate-100 pt-4">
@@ -489,9 +523,13 @@
                                         @error('username') <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
                                     </div>
 
-                                    <div>
+                                    <div x-data="{ show: false }">
                                         <label class="{{ $lbl }}">Password *</label>
-                                        <input type="text" wire:model="password" class="{{ $in }}">
+                                        <div class="relative">
+                                            <input wire:model="password" :type="show ? 'text' : 'password'" placeholder="********" class="{{ $in }} pr-14">
+                                            <button type="button" @click="show = !show" x-text="show ? 'Hide' : 'Show'"
+                                                class="absolute inset-y-0 right-0 px-3 text-xs font-bold text-slate-500 hover:text-slate-700"></button>
+                                        </div>
                                         @error('password') <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
                                     </div>
 
@@ -607,6 +645,302 @@
     @endif
 
     {{-- ============================================================
+         ACTIVATION MODAL (satellite members only — the normal member
+         activation modal is a separate component)
+    ============================================================= --}}
+    @if ($showActivationModal && $activationMember)
+        @php
+            $activationSteps = [1 => 'Select Membership Variant', 2 => 'Payment Information', 3 => 'Member Classification', 4 => 'Confirmation'];
+        @endphp
+        @teleport('body')
+        <div wire:click.self="closeActivationModal"
+             class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-4">
+
+            <div class="my-auto flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-2xl">
+
+                {{-- HEADER + STEPPER --}}
+                <div class="shrink-0 border-b border-slate-200 bg-white px-5 py-4 shadow-sm">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h2 class="text-lg font-extrabold text-[var(--color-primary)] sm:text-xl">
+                                    Membership Activation
+                                </h2>
+                                <span class="inline-flex items-center rounded-full bg-[var(--color-accent)] px-2.5 py-0.5 text-[0.65rem] font-bold uppercase tracking-wide text-white">
+                                    Satellite Member
+                                </span>
+                            </div>
+                            <p class="mt-1 text-xs text-slate-500">
+                                {{ trim($activationMember->firstname.' '.$activationMember->lastname) }}
+                                &middot; {{ $activationQuote['type']?->type_name ?? 'Choose a package' }}
+                            </p>
+                        </div>
+
+                        <button type="button" wire:click="closeActivationModal" title="Close"
+                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 font-bold text-slate-500 transition hover:bg-rose-100 hover:text-rose-600">
+                            &#10005;
+                        </button>
+                    </div>
+
+                    <div class="mt-4 flex items-center gap-2">
+                        @foreach ($activationSteps as $number => $label)
+                            <div class="flex items-center gap-2 {{ $number < 4 ? 'flex-1' : '' }}">
+                                <span @class([
+                                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+                                    'bg-[var(--color-primary)] text-white' => $activationStep >= $number,
+                                    'bg-slate-100 text-slate-500' => $activationStep < $number,
+                                ])>
+                                    {{ $activationStep > $number ? '✓' : $number }}
+                                </span>
+                                <span @class([
+                                    'hidden text-xs font-bold sm:block',
+                                    'text-[var(--color-primary)]' => $activationStep >= $number,
+                                    'text-slate-400' => $activationStep < $number,
+                                ])>{{ $label }}</span>
+                                @if ($number < 4)
+                                    <div @class([
+                                        'h-0.5 flex-1 rounded',
+                                        'bg-[var(--color-primary)]' => $activationStep > $number,
+                                        'bg-slate-200' => $activationStep <= $number,
+                                    ])></div>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div class="min-h-0 flex-1 space-y-5 overflow-y-auto bg-slate-50 p-4 sm:p-6">
+
+                    {{-- STEP 1: SELECT MEMBERSHIP VARIANT --}}
+                    @if ($activationStep === 1)
+                        <div class="rounded-xl bg-[var(--color-primary)] px-4 py-2.5 shadow-sm">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-white sm:text-sm">Select Membership Variant</h3>
+                            <p class="mt-0.5 text-[10px] text-slate-200">Choose the satellite package this activation will book.</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            @foreach ($activationTypes as $type)
+                                <label wire:key="activation-type-{{ $type->SatelliteTypeID }}"
+                                       @class([
+                                           'cursor-pointer rounded-xl border p-4 transition',
+                                           'border-[var(--color-primary)] bg-[var(--color-primary-tint)] ring-2 ring-[var(--color-primary)]/20' => (int) $activationTypeID === (int) $type->SatelliteTypeID,
+                                           'border-slate-200 bg-white hover:border-slate-400' => (int) $activationTypeID !== (int) $type->SatelliteTypeID,
+                                       ])>
+                                    <input type="radio" class="sr-only" wire:model.live="activationTypeID" value="{{ $type->SatelliteTypeID }}">
+                                    <p class="text-sm font-black text-slate-900">{{ $type->type_name }}</p>
+                                    <p class="mt-1 text-xl font-black text-[var(--color-primary)]">₱{{ number_format((float) $type->amount, 2) }}</p>
+                                    <p class="mt-1 text-xs text-slate-500">{{ $type->free_members }} free members</p>
+                                </label>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    {{-- STEP 2: PAYMENT INFORMATION --}}
+                    @if ($activationStep === 2)
+                        @php
+                            $payAmount = (float) ($activationQuote['amount'] ?? 0);
+                            $payFee = in_array($paymentMethod, ['GCash', 'Maya'], true) ? round($payAmount * 0.01, 2) : 0;
+                            $payTotal = round($payAmount + $payFee, 2);
+                        @endphp
+
+                        <div class="rounded-xl bg-[var(--color-primary)] px-4 py-2.5 shadow-sm">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-white sm:text-sm">Payment Information</h3>
+                            <p class="mt-0.5 text-[10px] text-slate-200">How the satellite package will be paid.</p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            @foreach (['Cash', 'GCash', 'Maya', 'Bank Transfer'] as $method)
+                                <label wire:key="payment-method-{{ $loop->index }}"
+                                       @class([
+                                           'flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 transition',
+                                           'border-[var(--color-primary)] bg-[var(--color-primary-tint)] ring-2 ring-[var(--color-primary)]/20' => $paymentMethod === $method,
+                                           'border-slate-300 bg-white hover:border-[var(--color-primary)]' => $paymentMethod !== $method,
+                                       ])>
+                                    <input type="radio" wire:model.live="paymentMethod" value="{{ $method }}" class="h-4 w-4 shrink-0">
+                                    <span class="text-sm font-bold text-slate-700">{{ $method }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+
+                        @if ($paymentMethod === 'Cash')
+                            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                                <p class="text-sm font-bold text-amber-800">Cash Payment — Walk-in</p>
+                                <p class="mt-1 text-xs text-amber-700">The activation will be recorded as Walk-in (W).</p>
+                            </div>
+                        @else
+                            <div class="space-y-3 rounded-xl border border-[var(--color-primary-tint-border)] bg-[var(--color-primary-tint)] p-4">
+                                <p class="text-sm font-bold text-[var(--color-primary-dark)]">Online Payment</p>
+                                <p class="text-xs text-[var(--color-primary)]">The activation will be recorded as Online (O). Enter the transaction reference below.</p>
+                                <div>
+                                    <label class="{{ $lbl }}">Payment Reference *</label>
+                                    <input type="text" wire:model="paymentReference" placeholder="Reference number" class="{{ $in }} bg-white">
+                                </div>
+                            </div>
+                        @endif
+
+                        <div class="rounded-xl border border-slate-200 bg-white p-4">
+                            <div class="flex items-center justify-between py-1 text-sm">
+                                <span class="text-slate-600">Membership amount</span>
+                                <span class="font-semibold text-slate-800">₱{{ number_format($payAmount, 2) }}</span>
+                            </div>
+                            @if ($payFee > 0)
+                                <div class="flex items-center justify-between border-t border-slate-100 py-1 text-sm">
+                                    <span class="text-slate-600">{{ $paymentMethod }} convenience fee (1%)</span>
+                                    <span class="font-semibold text-slate-800">₱{{ number_format($payFee, 2) }}</span>
+                                </div>
+                            @endif
+                            <div class="mt-2 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
+                                <span class="text-sm font-extrabold text-[var(--color-primary)]">Total Amount to Pay</span>
+                                <span class="text-xl font-extrabold text-[var(--color-primary)]">₱{{ number_format($payTotal, 2) }}</span>
+                            </div>
+                        </div>
+                    @endif
+
+                    {{-- STEP 3: MEMBER CLASSIFICATION --}}
+                    @if ($activationStep === 3)
+                        <div class="rounded-xl bg-[var(--color-primary)] px-4 py-2.5 shadow-sm">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-white sm:text-sm">Member Classification</h3>
+                            <p class="mt-0.5 text-[10px] text-slate-200">Employment and member type recorded with the activation.</p>
+                        </div>
+
+                        <div>
+                            <label class="{{ $lbl }}">Employment Type</label>
+                            <select wire:model="classificationEmploymentType" class="{{ $in }}">
+                                <option value="">No Employment Type</option>
+                                @foreach ($employmentTypes as $type)
+                                    <option value="{{ $type->employment_type_id }}">{{ $type->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="{{ $lbl }}">Member Type</label>
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                @forelse ($memberTypes as $type)
+                                    <label wire:key="activation-member-type-{{ $type->member_type_id }}"
+                                           @class([
+                                               'flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 transition',
+                                               'border-[var(--color-primary)] bg-[var(--color-primary-tint)] ring-2 ring-[var(--color-primary)]/20' => (int) $classificationMemberType === (int) $type->member_type_id,
+                                               'border-slate-300 bg-white hover:border-[var(--color-primary)]' => (int) $classificationMemberType !== (int) $type->member_type_id,
+                                           ])>
+                                        <input type="radio" wire:model.live="classificationMemberType" value="{{ $type->member_type_id }}" class="h-4 w-4 shrink-0">
+                                        <span class="text-sm font-bold text-slate-700">{{ $type->name }}</span>
+                                    </label>
+                                @empty
+                                    <p class="text-sm text-slate-500">No active member type is available.</p>
+                                @endforelse
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="{{ $lbl }}">Beneficiaries</label>
+                            <div class="space-y-2">
+                                @forelse ($activationMember->beneficiaries as $beneficiary)
+                                    <div class="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm">
+                                        <span class="font-semibold text-slate-800">{{ $beneficiary->fullname }}</span>
+                                        <span class="text-xs text-slate-500">
+                                            {{ $beneficiary->relationship ?: '—' }} &middot;
+                                            {{ $beneficiary->birthdate ? \Carbon\Carbon::parse($beneficiary->birthdate)->format('F d, Y') : '—' }}
+                                        </span>
+                                    </div>
+                                @empty
+                                    <p class="rounded-xl border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-500">No beneficiaries on file.</p>
+                                @endforelse
+                            </div>
+                        </div>
+                    @endif
+
+                    {{-- STEP 4: CONFIRMATION --}}
+                    @if ($activationStep === 4)
+                        <div class="rounded-xl bg-[var(--color-primary)] px-4 py-2.5 shadow-sm">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-white sm:text-sm">Confirmation</h3>
+                            <p class="mt-0.5 text-[10px] text-slate-200">Verify the package and payment details before activating.</p>
+                        </div>
+
+                        <dl class="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white text-sm">
+                            <div class="flex items-center justify-between px-4 py-2.5">
+                                <dt class="text-slate-600">Member</dt>
+                                <dd class="font-bold text-slate-900">{{ trim($activationMember->firstname.' '.$activationMember->lastname) }} ({{ $activationMember->referralCode }})</dd>
+                            </div>
+                            <div class="flex items-center justify-between px-4 py-2.5">
+                                <dt class="text-slate-600">Package</dt>
+                                <dd class="font-bold text-slate-900">{{ $activationQuote['type']?->type_name ?? '—' }}</dd>
+                            </div>
+                            <div class="flex items-center justify-between px-4 py-2.5">
+                                <dt class="text-slate-600">Activation amount</dt>
+                                <dd class="font-bold text-[var(--color-primary)]">₱{{ number_format((float) ($activationQuote['amount'] ?? 0), 2) }}</dd>
+                            </div>
+                            <div class="flex items-center justify-between px-4 py-2.5">
+                                <dt class="text-slate-600">Free members</dt>
+                                <dd class="font-bold text-slate-900">{{ $activationQuote['free_members'] ?? 0 }}</dd>
+                            </div>
+                            <div class="flex items-center justify-between px-4 py-2.5">
+                                <dt class="text-slate-600">Payment method</dt>
+                                <dd class="font-bold text-slate-900">{{ $paymentMethod }}</dd>
+                            </div>
+                            @if ($paymentMethod !== 'Cash')
+                                <div class="flex items-center justify-between px-4 py-2.5">
+                                    <dt class="text-slate-600">Payment reference</dt>
+                                    <dd class="font-bold text-slate-900">{{ $paymentReference ?: '—' }}</dd>
+                                </div>
+                            @endif
+                            <div class="flex items-center justify-between px-4 py-2.5">
+                                <dt class="text-slate-600">Employment type</dt>
+                                <dd class="font-bold text-slate-900">
+                                    {{ optional($employmentTypes->firstWhere('employment_type_id', $classificationEmploymentType))->name ?? '—' }}
+                                </dd>
+                            </div>
+                            <div class="flex items-center justify-between px-4 py-2.5">
+                                <dt class="text-slate-600">Member type</dt>
+                                <dd class="font-bold text-slate-900">
+                                    {{ optional($memberTypes->firstWhere('member_type_id', $classificationMemberType))->name ?? '—' }}
+                                </dd>
+                            </div>
+                            <div class="flex items-center justify-between px-4 py-2.5">
+                                <dt class="text-slate-600">Beneficiaries</dt>
+                                <dd class="font-bold text-slate-900">{{ $activationMember->beneficiaries->count() }}</dd>
+                            </div>
+                        </dl>
+
+                        <p class="rounded-xl bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800">
+                            Confirming books a Pending activation for this package. It still needs to be reviewed and approved
+                            before the membership fee, satellite fee and free members are released.
+                        </p>
+                    @endif
+                </div>
+
+                {{-- FOOTER --}}
+                <div class="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
+                    @if ($activationStep > 1)
+                        <button type="button" wire:click="previousActivationStep"
+                                class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                            &larr; Back
+                        </button>
+                    @else
+                        <button type="button" wire:click="closeActivationModal"
+                                class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                            Cancel
+                        </button>
+                    @endif
+
+                    @if ($activationStep < 4)
+                        <button type="button" wire:click="nextActivationStep" wire:loading.attr="disabled"
+                                class="rounded-xl bg-[var(--color-primary)] px-5 py-2 text-xs font-bold text-white hover:opacity-90">
+                            Next &rarr;
+                        </button>
+                    @else
+                        <button type="button" wire:click="bookActivation" wire:loading.attr="disabled"
+                                class="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700">
+                            Confirm &amp; activate
+                        </button>
+                    @endif
+                </div>
+            </div>
+        </div>
+        @endteleport
+    @endif
+
+    {{-- ============================================================
          APPROVAL REVIEW MODAL
     ============================================================= --}}
     @if ($showReviewModal && $review)
@@ -619,8 +953,13 @@
                 <div class="shrink-0 border-b border-slate-200 bg-white px-5 py-4 shadow-sm">
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <h2 class="text-lg font-extrabold text-[var(--color-primary)]">Review satellite activation</h2>
-                            <p class="text-xs text-slate-500">Check the package and the money before approving.</p>
+                            <div class="flex items-center gap-2">
+                                <h2 class="text-xl font-extrabold text-[var(--color-primary)]">Activation Review</h2>
+                                <span class="inline-flex items-center rounded-full bg-[var(--color-accent)] px-2.5 py-0.5 text-[0.65rem] font-bold uppercase tracking-wide text-white">
+                                    Satellite Member
+                                </span>
+                            </div>
+                            <p class="mt-1 text-xs text-slate-500">Review the member's activation request and beneficiary information.</p>
                         </div>
 
                         <button type="button" wire:click="closeReview" title="Close"
@@ -632,45 +971,86 @@
 
                 <div class="flex-1 space-y-4 overflow-y-auto p-5">
 
-                    {{-- Who --}}
-                    <div class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:grid-cols-2">
-                        <div>
-                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Satellite member</p>
-                            <p class="mt-1 text-sm font-bold text-slate-900">
-                                {{ trim($review['member']->firstname.' '.$review['member']->middlename.' '.$review['member']->lastname) }}
-                            </p>
-                            <p class="text-xs text-slate-500">{{ $review['member']->username }}</p>
+                    {{-- MEMBER INFORMATION --}}
+                    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        <div class="bg-[var(--color-primary)] px-4 py-2.5">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-white">Member Information</h3>
                         </div>
-                        <div>
-                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Package</p>
-                            <p class="mt-1 text-sm font-bold text-slate-900">{{ $review['type']?->type_name ?? '—' }}</p>
-                            <p class="text-xs text-slate-500">
-                                {{ $review['satellite']?->satellite_name ?? '—' }}
-                                &middot; Satellite ID #{{ $review['satellite']?->satelliteID ?? '—' }}
-                            </p>
+                        <div class="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Full Name</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">{{ trim($review['member']->firstname.' '.$review['member']->middlename.' '.$review['member']->lastname) }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Username</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">{{ $review['member']->username }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Referral Code</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">{{ $review['member']->referralCode ?: '—' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Contact Number</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">{{ $review['member']->contactno ?: '—' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Gender</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">{{ $review['member']->gender ?: '—' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Birthdate</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">
+                                    {{ $review['member']->birthdate ? \Carbon\Carbon::parse($review['member']->birthdate)->format('F d, Y') : '—' }}
+                                </p>
+                            </div>
+                            <div class="sm:col-span-2 lg:col-span-3">
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Address</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">{{ $review['member']->address ?: '—' }}</p>
+                            </div>
                         </div>
-                        <div>
-                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Sponsor</p>
-                            <p class="mt-1 text-sm font-bold text-slate-900">
-                                {{ $review['sponsor'] ? trim($review['sponsor']->firstname.' '.$review['sponsor']->lastname) : '—' }}
-                            </p>
-                            <p class="text-xs text-slate-500">{{ $review['member']->uplineCode ?: '—' }}</p>
-                        </div>
-                        <div>
-                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Activation</p>
-                            <p class="mt-1 text-sm font-bold text-emerald-700">
-                                ₱{{ number_format($review['amount'], 2) }} &middot; Pending
-                            </p>
-                            <p class="text-xs text-slate-500">
-                                {{ $review['existing_free_members'] }} free members already exist
-                            </p>
-                        </div>
-                    </div>
+                    </section>
 
-                    {{-- Money --}}
-                    <div class="overflow-hidden rounded-xl border border-slate-200">
+                    {{-- ACTIVATION INFORMATION --}}
+                    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        <div class="bg-[var(--color-primary)] px-4 py-2.5">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-white">Activation Information</h3>
+                        </div>
+                        <div class="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Activation ID</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">#{{ $review['activation']?->ActivationID }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Amount</p>
+                                <p class="mt-1 text-lg font-extrabold text-[var(--color-primary)]">₱{{ number_format($review['amount'], 2) }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Payment Method</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">{{ $review['activation']?->payment_method ?? 'Cash' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Activation Type</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">
+                                    {{ $review['activation']?->type === 'W' ? 'Walk-in' : ($review['activation']?->type ? 'Online' : '—') }}
+                                </p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Payment Reference</p>
+                                <p class="mt-1 break-all text-sm font-bold text-slate-900">{{ $review['activation']?->payment_reference ?? 'Cash Payment' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Request Status</p>
+                                <span class="mt-2 inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">
+                                    {{ $review['activation']?->status ?? 'Pending' }}
+                                </span>
+                            </div>
+                        </div>
+                    </section>
+
+                    {{-- PAYMENT BREAKDOWN --}}
+                    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
                         <div class="flex items-center justify-between bg-[var(--color-primary)] px-4 py-2.5">
-                            <h3 class="text-xs font-bold uppercase tracking-wider text-white">What approving books</h3>
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-white">Payment Breakdown</h3>
                             <span class="text-[10px] font-bold text-slate-200">₱{{ number_format($review['amount'], 2) }}</span>
                         </div>
 
@@ -708,11 +1088,70 @@
                         </dl>
                     </div>
 
-                    <p class="rounded-lg bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800">
-                        Approving marks the activation Approved, creates the
-                        {{ $review['free_members'] }} free members with approved activations and Completed MF ledgers
-                        (accounts left Inactive), and books SF, SDC / SPF, sponsor DR / PF and the upline OV.
-                    </p>
+                    {{-- REFERRAL INFORMATION --}}
+                    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        <div class="bg-[var(--color-primary)] px-4 py-2.5">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-white">Referral Information</h3>
+                        </div>
+                        <div class="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Upline Code</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">{{ $review['member']->uplineCode ?: '—' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Referral Member</p>
+                                <p class="mt-1 text-sm font-bold text-slate-900">
+                                    {{ $review['sponsor'] ? trim($review['sponsor']->firstname.' '.$review['sponsor']->lastname) : 'No referral member found' }}
+                                </p>
+                            </div>
+                        </div>
+                    </section>
+
+                    {{-- BENEFICIARIES --}}
+                    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        <div class="bg-[var(--color-primary)] px-4 py-2.5">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-white">Beneficiaries</h3>
+                        </div>
+                        <div class="divide-y divide-slate-100">
+                            @forelse ($review['member']->beneficiaries as $beneficiary)
+                                <div class="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
+                                    <span class="font-bold text-slate-900">{{ $beneficiary->fullname }}</span>
+                                    <span class="text-xs text-slate-500">
+                                        {{ $beneficiary->relationship ?: '—' }} &middot;
+                                        {{ $beneficiary->birthdate ? \Carbon\Carbon::parse($beneficiary->birthdate)->format('F d, Y') : '—' }}
+                                    </span>
+                                </div>
+                            @empty
+                                <p class="px-4 py-4 text-sm text-slate-500">No beneficiaries on file.</p>
+                            @endforelse
+                        </div>
+                    </section>
+
+                    {{-- EXISTING REVIEW DATA --}}
+                    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        <div class="bg-[var(--color-primary)] px-4 py-2.5">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-white">Package &amp; Approval Summary</h3>
+                        </div>
+                        <dl class="divide-y divide-slate-100 text-sm">
+                            <div class="flex items-center justify-between px-4 py-2">
+                                <dt class="text-slate-600">Package</dt>
+                                <dd class="font-bold text-slate-900">{{ $review['type']?->type_name ?? '—' }}</dd>
+                            </div>
+                            <div class="flex items-center justify-between px-4 py-2">
+                                <dt class="text-slate-600">Satellite</dt>
+                                <dd class="font-bold text-slate-900">{{ $review['satellite']?->satellite_name ?? '—' }} &middot; #{{ $review['satellite']?->satelliteID ?? '—' }}</dd>
+                            </div>
+                            <div class="flex items-center justify-between px-4 py-2">
+                                <dt class="text-slate-600">Free members already exist</dt>
+                                <dd class="font-bold text-slate-900">{{ $review['existing_free_members'] }}</dd>
+                            </div>
+                        </dl>
+                        <p class="border-t border-slate-100 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800">
+                            Approving marks the activation Approved, creates the
+                            {{ $review['free_members'] }} free members with approved activations and Completed MF ledgers
+                            (accounts left Inactive), and books SF, SDC / SPF, sponsor DR / PF and the upline OV.
+                        </p>
+                    </section>
                 </div>
 
                 <div class="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
@@ -774,8 +1213,9 @@
                                 <th class="px-4 py-2.5">#</th>
                                 <th class="px-4 py-2.5">Member</th>
                                 <th class="px-4 py-2.5">Referral</th>
-                                <th class="px-4 py-2.5">Status</th>
+                                <th class="px-4 py-2.5">Account Status</th>
                                 <th class="px-4 py-2.5">Activation</th>
+                                <th class="px-4 py-2.5 text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -795,10 +1235,43 @@
                                         ])>{{ $row['status'] }}</span>
                                     </td>
                                     <td class="px-4 py-2.5 text-xs text-slate-600">{{ $row['activation'] ?: '—' }}</td>
+                                    <td class="px-4 py-2.5 text-right">
+                                        @if (strtolower((string) $row['status']) === 'active')
+                                            <button type="button"
+                                                    @click="SwalFlow.confirm({
+                                                        title: 'Change account status to Inactive?',
+                                                        html: 'The account status of <b>{{ $row['username'] }}</b> will be changed to <b>Inactive</b>. Their activation record is not affected.',
+                                                        icon: 'warning',
+                                                        confirmText: 'Yes, set Inactive',
+                                                        cancelText: 'Cancel',
+                                                        loadingTitle: 'Updating status...',
+                                                        loadingText: 'Please wait.',
+                                                    }, () => $wire.setFreeMemberStatus({{ $row['userId'] }}, 'Inactive'))"
+                                                    wire:loading.attr="disabled"
+                                                    class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100">
+                                                Set Inactive
+                                            </button>
+                                        @else
+                                            <button type="button"
+                                                    @click="SwalFlow.confirm({
+                                                        title: 'Change account status to Active?',
+                                                        html: 'The account status of <b>{{ $row['username'] }}</b> will be changed to <b>Active</b>. Their activation record is not affected.',
+                                                        icon: 'question',
+                                                        confirmText: 'Yes, set Active',
+                                                        cancelText: 'Cancel',
+                                                        loadingTitle: 'Updating status...',
+                                                        loadingText: 'Please wait.',
+                                                    }, () => $wire.setFreeMemberStatus({{ $row['userId'] }}, 'Active'))"
+                                                    wire:loading.attr="disabled"
+                                                    class="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:opacity-90">
+                                                Set Active
+                                            </button>
+                                        @endif
+                                    </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="px-4 py-10 text-center text-sm text-slate-500">
+                                    <td colspan="6" class="px-4 py-10 text-center text-sm text-slate-500">
                                         No free members yet. They are created when this satellite is approved.
                                     </td>
                                 </tr>
@@ -818,5 +1291,55 @@
         </div>
         @endteleport
     @endif
+
+@script
+    <script>
+        $wire.on('set-member-password', (data) => {
+            const d = Array.isArray(data) ? data[0] : data;
+            const id = d?.id;
+            const name = d?.name || 'this member';
+
+            if (!id) return;
+
+            Swal.fire({
+                title: 'Set New Password',
+                width: 460,
+                html:
+                    '<div style="text-align:left">' +
+                        '<p style="margin:0 0 12px;font-size:13px;color:#475569">Setting a new password for <b style="color:var(--color-primary)">' + name + '</b>.</p>' +
+                        '<input id="sat-pw" type="password" autocomplete="new-password" placeholder="New password" class="swal2-input" style="margin:0 0 10px;width:100%">' +
+                        '<input id="sat-pw2" type="password" autocomplete="new-password" placeholder="Confirm password" class="swal2-input" style="margin:0;width:100%">' +
+                        '<p style="margin:10px 0 0;font-size:11px;color:#64748B">' + (d?.hint || '') + '</p>' +
+                    '</div>',
+                showCancelButton: true,
+                confirmButtonText: 'Update password',
+                cancelButtonText: 'Cancel',
+                confirmButtonColor: 'var(--color-primary)',
+                focusConfirm: false,
+                preConfirm: () => {
+                    const pw = document.getElementById('sat-pw').value;
+                    const pw2 = document.getElementById('sat-pw2').value;
+
+                    if (!pw) {
+                        Swal.showValidationMessage('Password is required.');
+                        return false;
+                    }
+
+                    if (pw !== pw2) {
+                        Swal.showValidationMessage('Passwords do not match.');
+                        return false;
+                    }
+
+                    return pw;
+                },
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+
+                SwalFlow.loading('Updating password...', 'Please wait.');
+                $wire.resetMemberPassword(id, result.value);
+            });
+        });
+    </script>
+@endscript
 
 </div>

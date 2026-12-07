@@ -281,6 +281,8 @@
 
                         <th>Contact</th>
 
+                        <th>Activation Date</th>
+
                         <th>Status</th>
 
                         @if ($this->canUpdate || $this->canDelete || $this->canRead || $this->canCreate)
@@ -325,6 +327,15 @@
                             {{-- CONTACT --}}
                             <td class="member-contact">
                                 {{ $member->contactno ?: '-' }}
+                            </td>
+
+                            {{-- ACTIVATION DATE --}}
+                            <td class="member-activation-date">
+                                @if ($member->activation_date)
+                                    {{ \Carbon\Carbon::parse($member->activation_date)->format('M d, Y') }}
+                                @else
+                                    <span class="text-slate-400">—</span>
+                                @endif
                             </td>
 
                             {{-- STATUS --}}
@@ -389,22 +400,13 @@
 
                                         @endif
 
-                                        {{-- BENEFICIARIES --}}
+                                        {{-- BENEFICIARIES (same icon button as the Satellite Members table) --}}
                                         @if ($this->canUpdate)
-                                            <button
-                                                type="button"
+
+                                            <x-action-btn icon="access" tone="access"
                                                 wire:click="openBeneficiaries({{ $member->UserID }})"
-                                                title="Edit Beneficiaries"
-                                                class="member-action"
-                                                style="width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;
-                                                    border:1px solid #ddd6fe;border-radius:10px;background:#f5f3ff;color:#7c3aed;
-                                                    cursor:pointer;padding:0;"
-                                            >
-                                                <svg style="width:18px;height:18px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
-                                                        d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z" />
-                                                </svg>
-                                            </button>
+                                                title="Edit Beneficiaries" />
+
                                         @endif
 
                                         {{-- SATELLITE --}}
@@ -420,45 +422,38 @@
 
                                             @if ($this->canCreate)
 
-                                                <button type="button" wire:click="openWithdrawalModal({{ $member->UserID }})"
-                                                    @disabled(! $withdrawalWindow['open'])
-                                                    title="{{ $withdrawalWindow['open'] ? 'Create Withdrawal Request' : $withdrawalWindow['message'] }}"
-                                                    @style(['opacity: .5' => ! $withdrawalWindow['open'], 'cursor: not-allowed' => ! $withdrawalWindow['open']])
-                                                    class="member-action member-action-withdraw member-action-badge-anchor" >
-                                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path
-                                                        stroke-linecap="round"
-                                                        stroke-linejoin="round"
-                                                        stroke-width="1.8"
-                                                        d="M13.5 6.5l4 4m-7.5 7.5 4-4"
-                                                    />
-                                                    <path
-                                                        stroke-linecap="round"
-                                                        stroke-linejoin="round"
-                                                        stroke-width="1.8"
-                                                        d="M6.5 10.5l7-7 4 4-7 7-4-4Z"
-                                                    />
-                                                    <path
-                                                        stroke-linecap="round"
-                                                        stroke-linejoin="round"
-                                                        stroke-width="1.8"
-                                                        d="M8 20a8 8 0 0 0 12-12"
-                                                    />
-                                                </svg>
+                                                <span class="member-action-badge-anchor" style="display:inline-flex;">
+                                                    <x-action-btn icon="withdraw" tone="withdraw"
+                                                        wire:click="openWithdrawalModal({{ $member->UserID }})"
+                                                        @disabled(! $withdrawalWindow['open'])
+                                                        title="{{ $withdrawalWindow['open'] ? 'Create Withdrawal Request' : $withdrawalWindow['message'] }}" />
 
                                                     {{-- Pending withdrawal count badge --}}
                                                     @if (($member->pending_withdrawals_count ?? 0) > 0)
                                                         <span class="member-action-badge"
                                                             title="{{ $member->pending_withdrawals_count }} pending withdrawal request(s)">{{ $member->pending_withdrawals_count }}</span>
                                                     @endif
-                                                </button>
+                                                </span>
                                                  @endif
                                             @endif
 
                                         {{-- STATUS --}}
                                         @if ($this->canCreate)
 
-                                            @if ($member->has_expired_activation)
+                                            @if ($member->isFree)
+
+                                                {{-- Free members are already activated — only the
+                                                     account status is switched, no activation flow. --}}
+                                                <button
+                                                    type="button"
+                                                    wire:click="confirmFreeMemberStatus({{ $member->UserID }})"
+                                                    title="{{ strtolower((string) $member->status) === 'active' ? 'Set Inactive' : 'Set Active' }}"
+                                                    class="member-action {{ strtolower((string) $member->status) === 'active' ? 'member-action-suspend' : 'member-action-activate' }}"
+                                                >
+                                                    {{ strtolower((string) $member->status) === 'active' ? 'Set Inactive' : 'Set Active' }}
+                                                </button>
+
+                                            @elseif ($member->has_expired_activation)
 
                                                 {{-- Latest activation EXPIRED → file a brand-new one (Renew) --}}
                                                 <button
@@ -565,7 +560,7 @@
                         <tr>
 
                             <td
-                                colspan="{{ $this->canUpdate || $this->canDelete || $this->canRead || $this->canCreate ? 7 : 6 }}"
+                                colspan="{{ $this->canUpdate || $this->canDelete || $this->canRead || $this->canCreate ? 8 : 7 }}"
                                 class="empty-members"
                             >
                                 No members found.
@@ -1051,6 +1046,28 @@
             loadingTitle: 'Updating...',
             loadingText: 'Please wait.',
         }, () => $wire.updateStatus(d.id));
+
+    });
+
+
+    // {{-- FREE MEMBER STATUS (Set Active / Set Inactive) — no typing, just confirm --}}
+    $wire.on('members-confirm-free-status', (data) => {
+
+        const d = Array.isArray(data) ? data[0] : data;
+
+        const toActive = d.status === 'Active';
+
+        SwalFlow.confirm({
+            title: 'Change account status to ' + (toActive ? 'Active' : 'Inactive') + '?',
+            html: 'The account status of <strong style="color: var(--color-primary);">'
+                + (d.name || 'this free member') + '</strong> will be changed to <strong>' + d.status + '</strong>.'
+                + ' Their activation record is not affected.',
+            icon: toActive ? 'question' : 'warning',
+            confirmText: toActive ? 'Yes, set Active' : 'Yes, set Inactive',
+            cancelText: 'Cancel',
+            loadingTitle: 'Updating status...',
+            loadingText: 'Please wait.',
+        }, () => $wire.setFreeMemberStatus(d.id, d.status));
 
     });
 

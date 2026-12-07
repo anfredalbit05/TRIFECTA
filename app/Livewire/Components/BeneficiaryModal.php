@@ -35,7 +35,8 @@ class BeneficiaryModal extends Component
     #[On('open-beneficiary-modal')]
     public function openModal(int $UserID): void
     {
-        $member = User::where('UserID', $UserID)->where('RoleID', 8)->first();
+        // RoleID 8 = member, RoleID 12 = satellite member.
+        $member = User::where('UserID', $UserID)->whereIn('RoleID', [8, 12])->first();
 
         if (! $member) {
             $this->dispatch('swal:error', ['title' => 'Not Found', 'text' => 'Member not found.']);

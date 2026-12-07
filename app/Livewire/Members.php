@@ -262,6 +262,15 @@ $branchMemberCounts = DB::table('branches')
         $members = $this->scopedMembers()
                 ->leftJoin('branches', 'users.BranchID', '=', 'branches.BranchID')
                 ->select('users.*', 'branches.branchName as branch_name')
+                ->addSelect([
+                        'activation_date' => DB::table('activation_histories as ah')
+                            ->join('activations as a', 'a.ActivationID', '=', 'ah.ActivationID')
+                            ->select('ah.created_at')
+                            ->whereColumn('a.UserID', 'users.UserID')
+                            ->where('ah.status', 'Approved')
+                            ->orderByDesc('ah.created_at')
+                            ->limit(1),
+                    ])
                 ->when($this->branchFilter !== 'all', function ($query) {
                     $query->where('users.BranchID', $this->branchFilter);
                 })
@@ -536,6 +545,86 @@ $branchMemberCounts = DB::table('branches')
         $this->dispatch('swal:success', [
             'title' => 'Success!',
             'text' => $text,
+        ]);
+
+        $this->dispatch('members-refresh');
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Free Member Account Status
+    |
+    | Free members from a satellite package are already activated, so their
+    | action is only the account status: Active / Inactive. Same behaviour
+    | as the Set Active button in the Satellite Members free-members modal.
+    |--------------------------------------------------------------------------
+    */
+
+    public function confirmFreeMemberStatus($id): void
+    {
+        $member = $this->findScopedMember($id);
+
+        if (! $member || ! $member->isFree) {
+            Log::warning('Free member status failed: member not found or not a free member.', ['UserID' => $id]);
+
+            return;
+        }
+
+        $this->dispatch(
+            'members-confirm-free-status',
+            id: $member->UserID,
+            status: strtolower((string) $member->status) === 'active' ? 'Inactive' : 'Active',
+            name: collect([$member->firstname, $member->middlename, $member->lastname])
+                ->filter()
+                ->implode(' '),
+        );
+    }
+
+    public function setFreeMemberStatus($id, $status): void
+    {
+        if (! $this->canUpdate) {
+            $this->dispatch('swal:error', [
+                'title' => 'Not Allowed',
+                'text' => 'You do not have permission to update members.',
+            ]);
+
+            return;
+        }
+
+        $member = $this->findScopedMember($id);
+
+        if (! $member || ! $member->isFree) {
+            $this->dispatch('swal:error', [
+                'title' => 'Not Found',
+                'text' => 'This free member could not be found.',
+            ]);
+
+            return;
+        }
+
+        $status = ucfirst(strtolower(trim((string) $status)));
+
+        if (! in_array($status, ['Active', 'Inactive'], true)) {
+            $this->dispatch('swal:error', [
+                'title' => 'Invalid Status',
+                'text' => 'Account status must be Active or Inactive.',
+            ]);
+
+            return;
+        }
+
+        $member->status = $status;
+        $member->save();
+
+        Log::info('Free member account status changed from Member Registry.', [
+            'UserID' => $member->UserID,
+            'status' => $member->status,
+            'updated_by' => Auth::id(),
+        ]);
+
+        $this->dispatch('swal:success', [
+            'title' => 'Status Updated',
+            'text' => "{$member->username}'s account status is now {$status}.",
         ]);
 
         $this->dispatch('members-refresh');

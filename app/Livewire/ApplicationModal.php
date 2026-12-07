@@ -229,7 +229,9 @@ class ApplicationModal extends Component
             'employment_type_id' => 'nullable|exists:employment_types,employment_type_id',
             'member_type_id' => 'nullable|exists:member_types,member_type_id',
 
-            // 'BranchID' => 'required|exists:branches,BranchID',
+            'BranchID' => $this->isEditMode
+                ? 'nullable|exists:branches,BranchID'
+                : 'required|exists:branches,BranchID',
 
             'address' => 'required|string|max:500',
         ] + ($this->isEditMode ? [
@@ -266,7 +268,10 @@ class ApplicationModal extends Component
         $this->normalize();
 
         try {
-            $this->validate($rules);
+            $this->validate($rules, [
+                'BranchID.required' => 'Please select a branch.',
+                'BranchID.exists' => 'Please select a valid branch.',
+            ]);
 
             if ($policy) {
                 $this->validateManualPolicyNumber();
@@ -659,6 +664,7 @@ class ApplicationModal extends Component
             'cocogen_policy_number' => $a?->cocogen_policy_number,
             'policy_effectivity_date' => $date($a?->policy_effectivity_date),
             'policy_expiration_date' => $date($a?->policy_expiration_date),
+            'BranchID' => $u->BranchID,
             'beneficiaries' => array_fill(0, 3, self::BLANK),
             'beneficiaryIds' => [null, null, null],
         ]);

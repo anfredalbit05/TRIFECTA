@@ -212,7 +212,17 @@
                         </p>
                         <p class="text-xs text-gray-500 mt-1">
                             {{ $news->created_at->diffForHumans() }}
+                            @if ($news->category)
+                                <span class="mx-1">•</span>{{ $news->category }}
+                            @endif
                         </p>
+
+                        {{-- Post context, same content shown in the Overview feed --}}
+                        @if (filled($news->details))
+                            <div class="mt-2 max-h-56 overflow-y-auto whitespace-pre-line text-xs leading-relaxed text-gray-700">
+                                {{ $news->details }}
+                            </div>
+                        @endif
                     </div>
                 @empty
                     <p class="text-sm text-gray-500 py-4 text-center">No news updates available for this year.</p>
