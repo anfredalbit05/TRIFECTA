@@ -17,6 +17,53 @@ use App\Models\Setting;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
+
+
+/*
+|--------------------------------------------------------------------------
+| Google Search Console Sitemap
+|--------------------------------------------------------------------------
+*/
+
+Route::get('/sitemap.xml', function () {
+
+    $pages = [
+        ['url' => url('/'), 'priority' => '1.0'],
+        ['url' => url('/about'), 'priority' => '0.8'],
+        ['url' => url('/team'), 'priority' => '0.8'],
+        ['url' => url('/how-it-works'), 'priority' => '0.8'],
+        ['url' => url('/testimonials'), 'priority' => '0.7'],
+        ['url' => url('/news'), 'priority' => '0.8'],
+        ['url' => url('/contact'), 'priority' => '0.7'],
+    ];
+
+    $urlEntries = collect($pages)->map(function ($page) {
+
+        $loc = htmlspecialchars(
+            $page['url'],
+            ENT_XML1 | ENT_QUOTES,
+            'UTF-8'
+        );
+
+        return "    <url>
+        <loc>{$loc}</loc>
+        <priority>{$page['priority']}</priority>
+    </url>";
+
+    })->implode("\n");
+
+    $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
+        . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        . "\n"
+        . $urlEntries
+        . "\n</urlset>";
+
+    return response($xml, 200)
+        ->header('Content-Type', 'application/xml; charset=UTF-8');
+
+})->name('sitemap');
+
+
 /*
 |--------------------------------------------------------------------------
 | Public Pages (Protected by Maintenance Mode)
