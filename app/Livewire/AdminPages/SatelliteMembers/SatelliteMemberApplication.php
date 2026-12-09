@@ -3,6 +3,7 @@
 namespace App\Livewire\AdminPages\SatelliteMembers;
 
 use App\Models\Activation;
+use App\Models\Beneficiary;
 use App\Models\Satellite;
 use App\Models\SatelliteType;
 use App\Models\EmploymentType;
@@ -115,11 +116,43 @@ class SatelliteMemberApplication extends Component
 
     public ?int $activationTypeID = null;
 
+    public ?int $activationSponsorID = null;
+
     public int $activationStep = 1;
 
     public string $paymentMethod = 'Cash';
 
     public string $paymentReference = '';
+
+    public array $activationBeneficiaries = [
+        ['fullname' => '', 'relationship' => '', 'birthdate' => ''],
+        ['fullname' => '', 'relationship' => '', 'birthdate' => ''],
+        ['fullname' => '', 'relationship' => '', 'birthdate' => ''],
+    ];
+
+    public bool $gcashEnabled = false;
+
+    public bool $paymayaEnabled = false;
+
+    public bool $bankEnabled = false;
+
+    public bool $gcashConvenienceFeeEnabled = false;
+
+    public bool $paymayaConvenienceFeeEnabled = false;
+
+    public string $gcashName = '';
+
+    public string $gcashNumber = '';
+
+    public string $paymayaName = '';
+
+    public string $paymayaNumber = '';
+
+    public string $bankName = '';
+
+    public string $bankAccountName = '';
+
+    public string $bankAccountNumber = '';
 
     public ?int $classificationEmploymentType = null;
 
@@ -168,7 +201,7 @@ class SatelliteMemberApplication extends Component
     {
         $this->validateStep($this->step);
 
-        $this->step = min(4, $this->step + 1);
+        $this->step = min(3, $this->step + 1);
     }
 
     public function previousStep(): void
@@ -187,13 +220,6 @@ class SatelliteMemberApplication extends Component
     {
         match ($step) {
             1 => $this->validate([
-                'satelliteTypeID' => ['required', 'integer', Rule::exists('satellite_types', 'SatelliteTypeID')->where('status', 'Active')],
-                'sponsorUserID' => ['required', 'integer', Rule::exists('users', 'UserID')->whereIn('RoleID', SatelliteMemberService::SPONSOR_ROLE_IDS)],
-            ], [
-                'satelliteTypeID.required' => 'Choose the satellite package.',
-                'sponsorUserID.required' => 'Choose the sponsor this satellite belongs to.',
-            ]),
-            2 => $this->validate([
                 'firstname' => ['required', 'string', 'max:100'],
                 'lastname' => ['required', 'string', 'max:100'],
                 'middlename' => ['nullable', 'string', 'max:100'],
@@ -210,8 +236,8 @@ class SatelliteMemberApplication extends Component
                 'address.required' => 'The address is required.',
                 'contactno.digits' => 'The contact number must be exactly 11 digits.',
             ]),
-            3 => $this->validateBeneficiaries(),
-            4 => $this->validate([
+            2 => $this->validateBeneficiaries(),
+            3 => $this->validate([
                 'username' => ['required', 'string', 'max:50', 'unique:users,username'],
                 'password' => ['required', 'string', 'min:8'],
                 'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
@@ -378,24 +404,18 @@ class SatelliteMemberApplication extends Component
             return;
         }
 
+        $this->resetValidation();
+        $this->loadPaymentSettings();
+
         $satellite = Satellite::where('UserID', $member->UserID)
             ->latest('satelliteID')
             ->first();
 
-        if (! $satellite) {
-            $this->dispatch('swal:error', [
-                'title' => 'No Satellite Record',
-                'text' => 'This account has no satellite row yet.',
-            ]);
-
-            return;
-        }
-
-        $this->resetValidation();
         $this->activationUserID = (int) $member->UserID;
         $this->activationMember = $member->load('beneficiaries');
         $this->activationSatellite = $satellite;
-        $this->activationTypeID = (int) $satellite->satellite_typeID;
+        $this->activationTypeID = $satellite ? (int) $satellite->satellite_typeID : null;
+        $this->activationSponsorID = $this->defaultSponsorID($member);
         $this->classificationEmploymentType = $member->employment_type_id
             ? (int) $member->employment_type_id
             : null;
@@ -404,6 +424,8 @@ class SatelliteMemberApplication extends Component
             : null;
         $this->paymentMethod = 'Cash';
         $this->paymentReference = '';
+        $this->loadPaymentDetails();
+        $this->loadActivationBeneficiaries($member);
         $this->activationStep = 1;
         $this->showActivationModal = true;
     }
@@ -414,13 +436,177 @@ class SatelliteMemberApplication extends Component
         $this->activationUserID = null;
         $this->activationMember = null;
         $this->activationSatellite = null;
+        $this->activationSponsorID = null;
         $this->activationStep = 1;
         $this->paymentReference = '';
+    }
+
+    private function defaultSponsorID(User $member): ?int
+    {
+        $code = trim((string) $member->uplineCode);
+
+        if ($code === '') {
+            return null;
+        }
+
+        return User::whereIn('RoleID', SatelliteMemberService::SPONSOR_ROLE_IDS)
+            ->where('referralCode', $code)
+            ->where('status', 'Active')
+            ->value('UserID');
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | PAYMENT SETTINGS (same flags as the normal member activation modal)
+    |--------------------------------------------------------------------------
+    */
+
+    private function setting(string $name, $default = null)
+    {
+        return Setting::where('name', $name)->value('value') ?? $default;
+    }
+
+    private function settingFlag(string $name): bool
+    {
+        return filter_var($this->setting($name, 'false'), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    private function loadPaymentSettings(): void
+    {
+        $this->gcashEnabled = $this->settingFlag('gcash_payment_enabled');
+        $this->paymayaEnabled = $this->settingFlag('paymaya_payment_enabled');
+        $this->bankEnabled = $this->settingFlag('bank_payment_enabled');
+        $this->gcashConvenienceFeeEnabled = $this->settingFlag('gcash_convenience_fee_enabled');
+        $this->paymayaConvenienceFeeEnabled = $this->settingFlag('paymaya_convenience_fee_enabled');
+    }
+
+    public function updatedPaymentMethod(): void
+    {
+        $this->loadPaymentDetails();
+        $this->resetValidation('paymentReference');
+    }
+
+    private function loadPaymentDetails(): void
+    {
+        $this->gcashName = '';
+        $this->gcashNumber = '';
+        $this->paymayaName = '';
+        $this->paymayaNumber = '';
+        $this->bankName = '';
+        $this->bankAccountName = '';
+        $this->bankAccountNumber = '';
+
+        if ($this->paymentMethod === 'GCash') {
+            $this->gcashNumber = (string) ($this->setting('gcash_number1') ?? $this->setting('gcash_number', ''));
+            $this->gcashName = (string) $this->setting('gcash_number1_name', '');
+        } elseif ($this->paymentMethod === 'Maya') {
+            $this->paymayaNumber = (string) $this->setting('paymaya_account_number', '');
+            $this->paymayaName = (string) $this->setting('paymaya_account_name', '');
+        } elseif ($this->paymentMethod === 'Bank Transfer') {
+            $this->bankName = (string) $this->setting('bank_name', '');
+            $this->bankAccountName = (string) $this->setting('bank_account_name', '');
+            $this->bankAccountNumber = (string) $this->setting('bank_account_number', '');
+        }
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | ACTIVATION BENEFICIARIES
+    |--------------------------------------------------------------------------
+    */
+
+    private function loadActivationBeneficiaries(User $member): void
+    {
+        $rows = $member->beneficiaries()
+            ->where('status', true)
+            ->orderBy('BeneficiaryID')
+            ->take(3)
+            ->get()
+            ->values();
+
+        $this->activationBeneficiaries = [];
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->activationBeneficiaries[] = [
+                'fullname' => $rows[$i]->fullname ?? '',
+                'birthdate' => $rows[$i]->birthdate ?? '',
+                'relationship' => $rows[$i]->relationship ?? '',
+            ];
+        }
+    }
+
+    public function clearActivationBeneficiary(int $index): void
+    {
+        if (isset($this->activationBeneficiaries[$index])) {
+            $this->activationBeneficiaries[$index] = ['fullname' => '', 'relationship' => '', 'birthdate' => ''];
+        }
+    }
+
+    private function validateActivationBeneficiaries(): bool
+    {
+        foreach ($this->activationBeneficiaries as $index => $row) {
+            $fullname = trim((string) ($row['fullname'] ?? ''));
+            $birthdate = trim((string) ($row['birthdate'] ?? ''));
+            $relationship = trim((string) ($row['relationship'] ?? ''));
+
+            if ($fullname === '' && $birthdate === '' && $relationship === '') {
+                continue;
+            }
+
+            if ($fullname === '' || $birthdate === '' || $relationship === '') {
+                $this->dispatch('swal:error', [
+                    'title' => 'Beneficiary ' . ($index + 1) . ' Incomplete',
+                    'text' => 'A filled beneficiary needs a full name, birthdate and relationship.',
+                ]);
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function saveActivationBeneficiaries(User $member): void
+    {
+        foreach ($this->activationBeneficiaries as $row) {
+            $fullname = trim((string) ($row['fullname'] ?? ''));
+            $birthdate = trim((string) ($row['birthdate'] ?? ''));
+            $relationship = trim((string) ($row['relationship'] ?? ''));
+
+            if ($fullname === '' || $birthdate === '') {
+                continue;
+            }
+
+            $existing = Beneficiary::where('UserID', $member->UserID)
+                ->where('fullname', $fullname)
+                ->first();
+
+            if ($existing) {
+                $existing->update([
+                    'birthdate' => $birthdate,
+                    'relationship' => $relationship ?: null,
+                    'status' => true,
+                ]);
+            } else {
+                Beneficiary::create([
+                    'BenefitID' => 1,
+                    'UserID' => $member->UserID,
+                    'fullname' => $fullname,
+                    'birthdate' => $birthdate,
+                    'relationship' => $relationship ?: null,
+                    'status' => true,
+                ]);
+            }
+        }
     }
 
     public function nextActivationStep(): void
     {
         if (! $this->validateActivationStep($this->activationStep)) {
+            return;
+        }
+
+        if ($this->activationStep === 3 && ! $this->validateActivationBeneficiaries()) {
             return;
         }
 
@@ -441,9 +627,14 @@ class SatelliteMemberApplication extends Component
                     'integer',
                     Rule::exists('satellite_types', 'SatelliteTypeID')->where('status', 'Active'),
                 ],
+                'activationSponsorID' => [
+                    'required',
+                    'integer',
+                    Rule::exists('users', 'UserID')->whereIn('RoleID', SatelliteMemberService::SPONSOR_ROLE_IDS),
+                ],
             ],
             2 => [
-                'paymentMethod' => ['required', Rule::in(['Cash', 'GCash', 'Maya', 'Bank Transfer'])],
+                'paymentMethod' => ['required', Rule::in($this->enabledPaymentMethods())],
                 'paymentReference' => [
                     Rule::requiredIf($this->paymentMethod !== 'Cash'),
                     'nullable',
@@ -465,6 +656,26 @@ class SatelliteMemberApplication extends Component
             ],
             default => [],
         };
+    }
+
+    /** @return array<int, string> */
+    private function enabledPaymentMethods(): array
+    {
+        $methods = ['Cash'];
+
+        if ($this->gcashEnabled) {
+            $methods[] = 'GCash';
+        }
+
+        if ($this->paymayaEnabled) {
+            $methods[] = 'Maya';
+        }
+
+        if ($this->bankEnabled) {
+            $methods[] = 'Bank Transfer';
+        }
+
+        return $methods;
     }
 
     private function validateActivationStep(int $step): bool
@@ -498,7 +709,7 @@ class SatelliteMemberApplication extends Component
             return;
         }
 
-        if (! $this->activationUserID || ! $this->activationSatellite) {
+        if (! $this->activationUserID) {
             $this->dispatch('swal:error', [
                 'title' => 'No Member Selected',
                 'text' => 'Open the activation form from the table first.',
@@ -515,6 +726,12 @@ class SatelliteMemberApplication extends Component
             }
         }
 
+        if (! $this->validateActivationBeneficiaries()) {
+            $this->activationStep = 3;
+
+            return;
+        }
+
         $member = $this->satelliteMember((int) $this->activationUserID);
 
         if (! $member) {
@@ -526,18 +743,49 @@ class SatelliteMemberApplication extends Component
             return;
         }
 
+        $sponsor = User::whereIn('RoleID', SatelliteMemberService::SPONSOR_ROLE_IDS)
+            ->where('UserID', $this->activationSponsorID)
+            ->where('status', 'Active')
+            ->first();
+
+        if (! $sponsor) {
+            $this->dispatch('swal:error', [
+                'title' => 'Invalid Sponsor',
+                'text' => 'Choose the member this satellite goes under.',
+            ]);
+
+            return;
+        }
+
         try {
-            if ((int) $this->activationSatellite->satellite_typeID !== (int) $this->activationTypeID) {
-                $this->activationSatellite->update([
+            $satellite = Satellite::where('UserID', $member->UserID)
+                ->latest('satelliteID')
+                ->first();
+
+            if (! $satellite) {
+                $satellite = Satellite::create([
+                    'satellite_name' => trim($member->firstname.' '.$member->lastname),
+                    'address' => $member->address,
+                    'UserID' => $member->UserID,
+                    'satellite_typeID' => (int) $this->activationTypeID,
+                ]);
+            } elseif ((int) $satellite->satellite_typeID !== (int) $this->activationTypeID) {
+                $satellite->update([
                     'satellite_typeID' => (int) $this->activationTypeID,
                 ]);
             }
 
+            $this->activationSatellite = $satellite;
+
             $member->update([
-                'SatelliteID' => (int) $this->activationTypeID,
+                'SatelliteID' => (int) $satellite->satelliteID,
                 'employment_type_id' => $this->classificationEmploymentType ?: null,
                 'member_type_id' => $this->classificationMemberType ?: null,
+                'uplineCode' => trim((string) $sponsor->referralCode) ?: null,
+                'BranchID' => $sponsor->BranchID,
             ]);
+
+            $this->saveActivationBeneficiaries($member);
 
             $activation = $service->activate($member->UserID, [
                 'payment_method' => $this->paymentMethod,
@@ -592,7 +840,6 @@ class SatelliteMemberApplication extends Component
         $this->validateStep(1);
         $this->validateStep(2);
         $this->validateStep(3);
-        $this->validateStep(4);
 
         // Beneficiaries are optional — blank rows are simply not saved.
         $filled = array_filter(
@@ -604,8 +851,6 @@ class SatelliteMemberApplication extends Component
 
         try {
             $member = $service->createApplication([
-                'satellite_type_id' => $this->satelliteTypeID,
-                'sponsor_user_id' => $this->sponsorUserID,
                 'firstname' => $this->firstname,
                 'middlename' => $this->middlename,
                 'lastname' => $this->lastname,
@@ -1204,6 +1449,7 @@ class SatelliteMemberApplication extends Component
             'employmentTypes' => \App\Models\EmploymentType::orderBy('name')->get(),
             'memberTypes' => \App\Models\MemberType::where('status', 'Active')->orderBy('name')->get(),
             'activationTypes' => $this->showActivationModal ? $service->satelliteTypes() : collect(),
+            'activationSponsors' => $this->showActivationModal ? $service->sponsors() : collect(),
             'activationQuote' => $this->showActivationModal ? $service->quote($this->activationTypeID) : null,
             'quote' => $quote,
             'members' => $members,

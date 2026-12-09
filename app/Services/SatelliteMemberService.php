@@ -246,8 +246,15 @@ class SatelliteMemberService
     public function createApplication(array $data): User
     {
         return DB::transaction(function () use ($data) {
-            $type = SatelliteType::findOrFail($data['satellite_type_id']);
-            $sponsor = User::findOrFail($data['sponsor_user_id']);
+            // The package and the sponsor are chosen later, in the activation
+            // modal, so both are optional when the account is created.
+            $type = filled($data['satellite_type_id'] ?? null)
+                ? SatelliteType::find($data['satellite_type_id'])
+                : null;
+
+            $sponsor = filled($data['sponsor_user_id'] ?? null)
+                ? User::find($data['sponsor_user_id'])
+                : null;
 
             $user = User::create([
                 'username' => $data['username'],
@@ -263,21 +270,25 @@ class SatelliteMemberService
                 'civilstatus' => $data['civilstatus'] ?? null,
                 'employment_type_id' => $data['employment_type_id'] ?? null,
                 'member_type_id' => $data['member_type_id'] ?? 1,
-                'BranchID' => $sponsor->BranchID,
+                'BranchID' => $sponsor?->BranchID,
                 'referralCode' => $this->uniqueReferralCode(),
-                'uplineCode' => trim((string) $sponsor->referralCode) ?: null,
+                'uplineCode' => $sponsor ? (trim((string) $sponsor->referralCode) ?: null) : null,
                 'RoleID' => self::ROLE_SATELLITE_MEMBER,
                 'position' => 'Satellite Member',
                 'status' => 'Inactive',
-                'SatelliteID' => $type->SatelliteTypeID,
+                // 0 = no satellite row yet; it is created when the
+                // activation is booked from the activation modal.
+                'SatelliteID' => 0,
             ]);
 
-            $satellite = Satellite::create([
-                'satellite_name' => trim($data['firstname'].' '.$data['lastname']),
-                'address' => $data['address'] ?? null,
-                'UserID' => $user->UserID,
-                'satellite_typeID' => $type->SatelliteTypeID,
-            ]);
+            $satellite = $type
+                ? Satellite::create([
+                    'satellite_name' => trim($data['firstname'].' '.$data['lastname']),
+                    'address' => $data['address'] ?? null,
+                    'UserID' => $user->UserID,
+                    'satellite_typeID' => $type->SatelliteTypeID,
+                ])
+                : null;
 
             foreach (($data['beneficiaries'] ?? []) as $beneficiary) {
                 // beneficiaries.birthdate is NOT NULL in the schema, so a row
@@ -297,10 +308,10 @@ class SatelliteMemberService
 
             Log::info('Satellite member created.', [
                 'UserID' => $user->UserID,
-                'satelliteID' => $satellite->satelliteID,
-                'satellite_typeID' => $type->SatelliteTypeID,
+                'satelliteID' => $satellite?->satelliteID,
+                'satellite_typeID' => $type?->SatelliteTypeID,
                 'SatelliteID' => $user->SatelliteID,
-                'sponsor_UserID' => $sponsor->UserID,
+                'sponsor_UserID' => $sponsor?->UserID,
             ]);
 
             return $user;

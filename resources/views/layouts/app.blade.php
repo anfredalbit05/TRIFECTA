@@ -6,6 +6,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
+        {{-- Google Search Console Verification --}}
+   <meta name="google-site-verification" content="5oZi2KesDDhy9IhnbH_Wasy29rZ5r6UvNg-YVOwJ2zE" />
+
     <title>
         @yield('title', 'TRIFECTA')
     </title>
