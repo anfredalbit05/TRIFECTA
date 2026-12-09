@@ -47,19 +47,19 @@ body{
 
     <!-- PRIMARY OWNER -->
 
-    <div class="field" style="left:143px;top:152px;">
+    <div class="field" style="left:147px;top:150px;">
         {{ strtoupper($user->lastname) }}
     </div>
 
-    <div class="field" style="left:144px;top:164px;">
+    <div class="field" style="left:147px;top:162px;">
         {{ strtoupper($user->middlename) }}
     </div>
 
-    <div class="field" style="left:133px;top:176px;">
+    <div class="field" style="left:137px;top:174px;">
         {{ strtoupper($user->firstname) }}
     </div>
 
-    <div class="field" style="left:125px;top:188px;">
+    <div class="field" style="left:128px;top:185px;">
         {{ \Carbon\Carbon::parse($user->birthdate)->format('M d, Y') }}
     </div>
 
@@ -71,7 +71,7 @@ body{
     class="field"
     style="
         left:115px;
-        top:198px;
+        top:196px;
         width:350px;
         height:13px;
         display:block;
@@ -87,7 +87,7 @@ body{
 </div>
 
         <!-- Effective Date -->
-    <div class="field" style="left:157px;top:212px;">
+    <div class="field" style="left:161px;top:210px;">
         {{ $policy_effectivity_date
     ? \Carbon\Carbon::parse($policy_effectivity_date)->format('M d, Y')
     : ''
@@ -95,7 +95,7 @@ body{
     </div>
 
     <!-- Expiry Date -->
-    <div class="field" style="left:140px;top:223.5px;">
+    <div class="field" style="left:144px;top:221px;">
         {{ $policy_expiration_date
     ? \Carbon\Carbon::parse($policy_expiration_date)->format('M d, Y')
     : ''
@@ -103,18 +103,18 @@ body{
     </div>
 
     <!-- Policy Number -->
-    <div class="field" style="left:188px;top:241px;">
+    <div class="field" style="left:193px;top:239px;">
         {{ $policyNumber }}
     </div>
 
 
     <!-- BENEFICIARY #1 -->
 
-    <div class="field" style="left:450px;top:155px;">
+    <div class="field" style="left:465px;top:153px;">
         {{ $beneficiaries[0]->fullname ?? '' }}
     </div>
 
-    <div class="field" style="left:531px;top:168px;">
+    <div class="field" style="left:551px;top:165px;">
         {{ isset($beneficiaries[0])
             ? \Carbon\Carbon::parse($beneficiaries[0]->birthdate)->format('M d, Y')
             : '' }}
@@ -123,11 +123,11 @@ body{
 
      <!-- BENEFICIARY #2 -->
 
-    <div class="field" style="left:450px;top:183px;">
+    <div class="field" style="left:465px;top:181px;">
         {{ $beneficiaries[1]->fullname ?? '' }}
     </div>
 
-    <div class="field" style="left:531px;top:198px;">
+    <div class="field" style="left:551px;top:195px;">
         {{ isset($beneficiaries[1])
             ? \Carbon\Carbon::parse($beneficiaries[1]->birthdate)->format('M d, Y')
             : '' }}
@@ -135,11 +135,11 @@ body{
 
         <!-- BENEFICIARY #3 -->
 
-    <div class="field" style="left:450px;top:213px;">
+    <div class="field" style="left:465px;top:211px;">
         {{ $beneficiaries[2]->fullname ?? '' }}
     </div>
 
-    <div class="field" style="left:531px;top:228px;">
+    <div class="field" style="left:551px;top:225px;">
         {{ isset($beneficiaries[2])
             ? \Carbon\Carbon::parse($beneficiaries[2]->birthdate)->format('M d, Y')
             : '' }}
