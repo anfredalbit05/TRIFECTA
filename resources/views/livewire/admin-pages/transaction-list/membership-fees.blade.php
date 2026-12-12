@@ -34,8 +34,10 @@
                         <th class="px-4 py-3 font-bold">Fee ID</th>
                         <th class="px-4 py-3 font-bold">Fee Name</th>
                         <th class="px-4 py-3 text-right font-bold">Cost</th>
+                        @if(in_array(auth()->user()->RoleID, [1,4]))
                         <th class="px-4 py-3 font-bold">Status</th>
                         <th class="px-4 py-3 text-right font-bold">Actions</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -53,6 +55,7 @@
                             <td class="px-4 py-3 text-right font-bold text-slate-800">
                                 ₱{{ number_format((float) $fee->Cost, 2) }}
                             </td>
+                             @if(in_array(auth()->user()->RoleID, [1,4]))
                             <td class="px-4 py-3">
                                 @if ($isActive)
                                     <span class="inline-flex items-center gap-1 rounded-full bg-[var(--color-primary-tint)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--color-primary)]">● Active</span>
@@ -110,6 +113,7 @@
                                     @endif
                                 </div>
                             </td>
+                            @endif
                         </tr>
                     @empty
                         <tr>

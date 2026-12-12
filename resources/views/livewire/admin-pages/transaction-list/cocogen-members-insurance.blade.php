@@ -12,7 +12,7 @@
             </p>
         </div>
 
-        {{-- @if ($this->canRead) --}}
+          @if(in_array(auth()->user()->RoleID, [1,4]))
             <button
                 type="button"
                 wire:click="exportExcel"
@@ -66,7 +66,7 @@
                     Preparing Excel...
                 </span>
             </button>
-        {{-- @endif --}}
+        @endif
     </div>
 
     {{-- FILTER BAR --}}
@@ -169,9 +169,11 @@
                         <th class="whitespace-nowrap px-4 py-3 text-right font-bold">
                             Amount
                         </th>
+                        @if(in_array(auth()->user()->RoleID, [1,4]))
                         <th class="whitespace-nowrap px-4 py-3 text-center font-bold">
                             Action
                         </th>
+                        @endif
                     </tr>
                 </thead>
 
@@ -230,6 +232,8 @@
                             <td class="whitespace-nowrap px-4 py-3 text-right font-bold text-slate-800">
                                 ₱{{ number_format((float) $fee->amount, 2) }}
                             </td>
+
+                            @if(in_array(auth()->user()->RoleID, [1,4]))
                             <td class="whitespace-nowrap px-4 py-3 text-center">
                                     <button
                                         type="button"
@@ -277,6 +281,7 @@
                                         Occupation
                                     </button>
                                 </td>
+                                @endif
                         </tr>
 
                     @empty
@@ -291,6 +296,21 @@
                     @endforelse
 
                 </tbody>
+                <tfoot>
+    <tr class="border-t-2 border-slate-200 bg-slate-50">
+        <td colspan="10" class="px-4 py-4 text-right font-bold uppercase text-slate-700">
+            Total Amount:
+        </td>
+
+        <td class="whitespace-nowrap px-4 py-4 text-right text-base font-extrabold text-[var(--color-primary)]">
+            ₱{{ number_format((float) $totalAmount, 2) }}
+        </td>
+
+        @if(in_array(auth()->user()->RoleID, [1,4]))
+            <td></td>
+        @endif
+    </tr>
+</tfoot>
             </table>
         </div>
 

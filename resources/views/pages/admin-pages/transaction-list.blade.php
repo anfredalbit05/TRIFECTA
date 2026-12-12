@@ -77,7 +77,7 @@
                           x-text="pendingActivations" x-cloak></span>
                 </a>
 
-                @if(in_array(auth()->user()->RoleID, [1, 4]))
+                @if(auth()->user()->RoleID != 8)
                     <a href="#" class="ws-rail-link" :class="tab === 'disbursements' ? 'is-active' : ''"
                        @click.prevent="tab = 'disbursements'">
                         <span class="ws-rail-icon">₱</span>
@@ -90,15 +90,12 @@
                         <span class="ws-rail-icon">₱</span>
                         <span>Cocogen Members Insurance</span>
                     </a>
-                @endif
 
-
-            @if(auth()->user()->RoleID == 1)
-                <a href="#" class="ws-rail-link" :class="tab === 'membership-fees' ? 'is-active' : ''"
-                @click.prevent="tab = 'membership-fees'">
-                    <span class="ws-rail-icon">▤</span>
-                    <span>Membership Fees</span>
-                </a>
+                    <a href="#" class="ws-rail-link" :class="tab === 'membership-fees' ? 'is-active' : ''"
+                    @click.prevent="tab = 'membership-fees'">
+                        <span class="ws-rail-icon">▤</span>
+                        <span>Membership Fees</span>
+                    </a>
             @endif
             </div>
 
@@ -125,7 +122,7 @@
             </template>
 
 
-             @if(in_array(auth()->user()->RoleID, [1, 4]))
+             @if(auth()->user()->RoleID != 8)
                 <template x-if="tab === 'disbursements'">
                     <div class="report-settings-main-card">
                         <livewire:admin-pages.transaction-list.disbursements lazy />
@@ -136,11 +133,7 @@
                         <livewire:admin-pages.transaction-list.cocoge-members-insurance lazy />
                     </div>
                 </template>
-            @endif
 
-
-
-            @if(auth()->user()->RoleID == 1)
                 <template x-if="tab === 'membership-fees'">
                     <div class="report-settings-main-card">
                         <livewire:admin-pages.transaction-list.membership-fees lazy />

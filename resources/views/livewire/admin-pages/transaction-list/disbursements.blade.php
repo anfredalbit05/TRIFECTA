@@ -61,7 +61,7 @@
         </select>
 
         <div class="ml-auto">
-            {{-- @if ($this->canCreate) --}}
+             @if(in_array(auth()->user()->RoleID, [1,4]))
                 <button
                     type="button"
                     wire:click="openCreate"
@@ -69,7 +69,7 @@
                 >
                     + New Disbursement
                 </button>
-            {{-- @endif --}}
+            @endif
         </div>
     </div>
 
@@ -79,7 +79,7 @@
             <table class="w-full text-sm">
                 <thead>
                     <tr class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
-                        <th class="px-4 py-3 font-bold">DID</th>
+                        <th class="px-4 py-3 font-bold">No.</th>
                         <th class="px-4 py-3 font-bold">Fee / Source Fund</th>
                         <th class="px-4 py-3 text-right font-bold">Amount Out</th>
                         <th class="px-4 py-3 font-bold">Remarks</th>
@@ -90,7 +90,8 @@
                     @forelse ($this->rows as $row)
                         <tr wire:key="disb-row-{{ $row->DID }}" class="hover:bg-slate-50/60">
                             <td class="px-4 py-3 font-mono text-xs text-slate-500">
-                                #{{ $row->DID }}
+                                {{ $loop->iteration }}
+
                                 <div class="font-sans text-[10px] text-slate-500">
                                     {{ $row->created_at?->format('M j, Y') }}
                                 </div>

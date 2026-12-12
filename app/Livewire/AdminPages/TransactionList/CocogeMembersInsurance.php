@@ -362,6 +362,7 @@ class CocogeMembersInsurance extends Component
             ]);
         });
 
+        $totalAmount = (clone $query)->sum('amount');
         $fees = $query
             ->orderBy('CocogenID', 'desc')
             ->paginate(15);
@@ -378,6 +379,7 @@ class CocogeMembersInsurance extends Component
             [
                 'fees' => $fees,
                 'civilStatuses' => $civilStatuses,
+                'totalAmount' => $totalAmount,
             ]
         );
     }
