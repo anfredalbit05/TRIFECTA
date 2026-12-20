@@ -149,9 +149,9 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ ($this->canRead || $this->canUpdate) ? 10 : 9 }}" class="au-empty">
-                            No TRICARE users found.
-                        </td>
+                      <td colspan="9" class="au-empty">
+                        No TRICARE users found.
+                    </td>
                     </tr>
                 @endforelse
             </tbody>
