@@ -2,13 +2,11 @@
 
 namespace App\Livewire\AdminPages\Masterlist;
 
-use App\Livewire\Concerns\AuthorizesModules;
 use App\Livewire\Concerns\HasTabSkeleton;
 use App\Mail\PasswordResetConfirmation;
 use App\Models\Branch;
 use App\Models\Role;
 use App\Models\TricareUser;
-use App\Support\Modules;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +20,6 @@ use Livewire\WithPagination;
 class TricareUsers extends Component
 {
     use HasTabSkeleton;
-    use AuthorizesModules;
     use WithPagination;
 
     protected $paginationTheme = 'tailwind';
@@ -83,16 +80,6 @@ class TricareUsers extends Component
 
     public string $BranchID = '';
 
-    /*
-    |----------------------------------------------------------------------
-    | Permissions — global module system (Masterlist - Admin Users)
-    |----------------------------------------------------------------------
-    */
-
-    protected function module(): int
-    {
-        return Modules::ADMIN_USERS;
-    }
 
     /**
      * Find one TRICARE user.
@@ -178,11 +165,6 @@ class TricareUsers extends Component
 
     public function openAddModal(): void
     {
-        if (! $this->canCreate) {
-            session()->flash('error', 'You do not have permission to add users.');
-
-            return;
-        }
 
         $this->resetUserForm();
 
@@ -191,11 +173,6 @@ class TricareUsers extends Component
 
     public function storeUser(): void
     {
-        if (! $this->canCreate) {
-            session()->flash('error', 'You do not have permission to add users.');
-
-            return;
-        }
 
         $this->validate([
             'firstname' => 'required|string|max:100',
@@ -242,11 +219,6 @@ class TricareUsers extends Component
 
     public function editUser(int $userId): void
     {
-        if (! $this->canUpdate) {
-            session()->flash('error', 'You do not have permission to edit users.');
-
-            return;
-        }
 
         $user = $this->findScopedUser($userId);
 
@@ -280,11 +252,7 @@ class TricareUsers extends Component
 
     public function updateUser(): void
     {
-        if (! $this->canUpdate) {
-            session()->flash('error', 'You do not have permission to edit users.');
 
-            return;
-        }
 
         $this->validate([
             'firstname' => 'required|string|max:100',
@@ -394,14 +362,6 @@ class TricareUsers extends Component
 
     public function promptUserPasswordReset($id): void
     {
-        if (! $this->canUpdate) {
-            $this->dispatch(
-                'user-password-error',
-                message: 'You do not have permission to reset user passwords.'
-            );
-
-            return;
-        }
 
         $user = $this->findScopedUser($id);
 
@@ -432,14 +392,6 @@ class TricareUsers extends Component
      */
     public function resetUserPassword($id, $password): void
     {
-        if (! $this->canUpdate) {
-            $this->dispatch(
-                'user-password-error',
-                message: 'You do not have permission to reset user passwords.'
-            );
-
-            return;
-        }
 
         $user = $this->findScopedUser($id);
 

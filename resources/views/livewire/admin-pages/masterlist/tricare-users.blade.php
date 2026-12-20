@@ -9,7 +9,7 @@
             <p class="au-subtitle">List of all registered TRICARE users.</p>
         </div>
 
-        @if ($this->canCreate)
+
             <button type="button" wire:click="openAddModal" title="Add User"
                 class="masterlist-btn au-btn-add">
                 <svg class="au-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -17,7 +17,7 @@
                 </svg>
                 Add User
             </button>
-        @endif
+
     </div>
 
     {{-- =====================================================
@@ -131,28 +131,27 @@
                         </td>
                         <td class="au-td">{{ $user->RoleID }}</td>
 
-                        @if ($this->canRead || $this->canUpdate)
+
                             <td class="au-td">
                                 <div class="au-actions">
 
-                                    @if ($this->canRead)
+
                                         <x-action-btn icon="view" tone="view"
                                             wire:click="viewUser({{ $user->UserID }})"
                                             title="View" />
-                                    @endif
 
-                                    @if ($this->canUpdate)
+
+
                                         <x-action-btn icon="edit" tone="edit"
                                             wire:click="editUser({{ $user->UserID }})"
                                             title="Edit" />
-                                    @endif
 
-                                    {{-- SET NEW PASSWORD (same flow as Admin Users) --}}
-                                    @if ($this->canUpdate)
+
+
                                         <x-action-btn icon="key" tone="key"
                                             wire:click="promptUserPasswordReset({{ $user->UserID }})"
                                             title="Set New Password" />
-                                    @endif
+
 
                                 </div>
                             </td>

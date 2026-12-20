@@ -71,11 +71,14 @@
                     <span>Admin Users</span>
                 </a>
 
+                @if(in_array(auth()->user()->RoleID, [1, 4]))
                 <a href="#" class="ws-rail-link" :class="tab === 'tricare-users' ? 'is-active' : ''"
                    @click.prevent="tab = 'tricare-users'">
                     <span class="ws-rail-icon">✚</span>
                     <span>TRICARE Users</span>
                 </a>
+                @endif
+
 
                 @if(auth()->user()->RoleID == 1)
                     <a href="#" class="ws-rail-link" :class="tab === 'roles' ? 'is-active' : ''"
