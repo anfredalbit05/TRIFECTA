@@ -71,6 +71,12 @@
                     <span>Admin Users</span>
                 </a>
 
+                <a href="#" class="ws-rail-link" :class="tab === 'tricare-users' ? 'is-active' : ''"
+                   @click.prevent="tab = 'tricare-users'">
+                    <span class="ws-rail-icon">✚</span>
+                    <span>TRICARE Users</span>
+                </a>
+
                 @if(auth()->user()->RoleID == 1)
                     <a href="#" class="ws-rail-link" :class="tab === 'roles' ? 'is-active' : ''"
                        @click.prevent="tab = 'roles'">
@@ -123,6 +129,12 @@
             <template x-if="tab === 'admin-users'">
                 <div class="masterlist-main-card">
                     <livewire:admin-pages.masterlist.admin-users lazy />
+                </div>
+            </template>
+
+            <template x-if="tab === 'tricare-users'">
+                <div class="masterlist-main-card">
+                    <livewire:admin-pages.masterlist.tricare-users lazy />
                 </div>
             </template>
 

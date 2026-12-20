@@ -254,13 +254,16 @@ public function getMinimumWithdrawalAmount(): float
 
         if (isset($divisionFeeMap[(int) $user->RoleID])) {
 
-            $divisionFundAmount = \App\Models\Ledger::where(
-                'RefID',
-                $divisionFeeMap[(int) $user->RoleID]
-            )
+            $feeId = $divisionFeeMap[(int) $user->RoleID];
+
+            $collected = \App\Models\Ledger::where('RefID', $feeId)
                 ->where('Source', 'MF')
                 ->where('status', 'Completed')
                 ->sum('amount');
+
+            $disbursed = \App\Models\Disbursement::disbursedForFee($feeId);
+
+            $divisionFundAmount = round((float) $collected - $disbursed, 2);
         }
 
         // ------------------------------------------
