@@ -108,7 +108,7 @@
                                 {{ trim($a->user?->lastname.' '.$a->user?->firstname) ?: '—' }}
                             </td>
                             <td data-label="Type">
-                                @if ((int) ($a->user?->RoleID ?? 0) === 8)
+                                @if ((int) ($a->user?->RoleID ?? 0) === 9)
                                     <span class="txn-type-pill txn-type-satellite">Satellite</span>
                                 @else
                                     <span class="txn-type-pill txn-type-truelife">TRIFECTA</span>

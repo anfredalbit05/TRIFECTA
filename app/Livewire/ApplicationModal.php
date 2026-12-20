@@ -22,6 +22,21 @@ class ApplicationModal extends Component
 {
     private const BLANK = ['fullname' => '', 'birthdate' => '', 'relationship' => ''];
 
+    /** Branch-office roles: inside the Update Member form they edit personal information only. */
+    public const PERSONAL_ONLY_ROLES = [9, 10, 11];
+
+    /** Fields a branch-office user may see and edit. */
+    private const PERSONAL_FIELDS = [
+        'surname', 'first_name', 'middle_name', 'gender', 'civil_status',
+        'birthdate', 'occupation', 'employment_type_id', 'member_type_id',
+    ];
+
+    public function isPersonalInfoOnly(): bool
+    {
+        return (int) (Auth::user()?->RoleID) !== 0
+            && in_array((int) Auth::user()?->RoleID, self::PERSONAL_ONLY_ROLES, true);
+    }
+
     private const LABELS = [
         'surname' => 'Surname', 'first_name' => 'First Name', 'middle_name' => 'Middle Name',
         'occupation' => 'Occupation', 'gender' => 'Gender', 'civil_status' => 'Civil Status',
@@ -124,7 +139,14 @@ class ApplicationModal extends Component
     #[On('open-update-member')]
     public function openEdit($UserID): void
     {
-        $this->fillUserData(User::with('beneficiaries')->findOrFail($UserID));
+        $target = User::with('beneficiaries')->findOrFail($UserID);
+
+        // Branch-office users can only edit members of their own branch.
+        if ($this->isPersonalInfoOnly() && (int) $target->BranchID !== (int) Auth::user()->BranchID) {
+            return;
+        }
+
+        $this->fillUserData($target);
         $this->userId = $UserID;
         $this->isEditMode = true;
         $this->open = true;
@@ -535,9 +557,27 @@ class ApplicationModal extends Component
     |--------------------------------------------------------------------------
     */
 
+    private function personalRules(): array
+    {
+        return [
+            'surname' => 'required|string|max:255',
+            'first_name' => 'required|string|max:255',
+            'gender' => 'nullable|string',
+            'civil_status' => 'nullable|string',
+            'birthdate' => 'required|date',
+            'occupation' => 'nullable|string|max:255',
+            'employment_type_id' => 'nullable|exists:employment_types,employment_type_id',
+            'member_type_id' => 'nullable|exists:member_types,member_type_id',
+        ];
+    }
+
     public function confirmUpdate()
     {
-        if (! $this->check($this->rules1() + $this->rules3())) {
+        $rules = $this->isPersonalInfoOnly()
+            ? $this->personalRules()
+            : $this->rules1() + $this->rules3();
+
+        if (! $this->check($rules)) {
             return;
         }
 
@@ -560,8 +600,13 @@ class ApplicationModal extends Component
     private function getChangedFields(): array
     {
         $changes = [];
+        $personalOnly = $this->isPersonalInfoOnly();
 
         foreach (self::LABELS as $f => $label) {
+            if ($personalOnly && ! in_array($f, self::PERSONAL_FIELDS, true)) {
+                continue;
+            }
+
             $old = (string) ($this->originalData[$f] ?? '');
             $new = (string) $this->{$f};
 
@@ -576,6 +621,12 @@ class ApplicationModal extends Component
     #[On('confirmed-update-member')]
     public function updateMember(): void
     {
+        if ($this->isPersonalInfoOnly()) {
+            $this->savePersonalOnly();
+
+            return;
+        }
+
         if (! $this->check($this->rules1() + self::BEN_RULES + $this->rules3())) {
             return;
         }
@@ -625,6 +676,47 @@ class ApplicationModal extends Component
                 title: 'Error',
                 html: 'Failed to update member.'
             );
+
+            return;
+        }
+
+        $this->finish('Updated!', 'Member updated successfully.');
+    }
+
+    /** Branch-office update: personal information fields only. */
+    private function savePersonalOnly(): void
+    {
+        if (! $this->check($this->personalRules())) {
+            return;
+        }
+
+        $user = User::find($this->userId);
+
+        if (! $user || (int) $user->BranchID !== (int) Auth::user()->BranchID) {
+            $this->dispatch('swal-close');
+            $this->dispatch('validation-error', title: 'Not Allowed',
+                html: 'You can only update members of your own branch.');
+
+            return;
+        }
+
+        try {
+            $user->update([
+                'lastname' => $this->surname,
+                'firstname' => $this->first_name,
+                'middlename' => $this->middle_name,
+                'gender' => filled($this->gender) ? $this->gender : null,
+                'civilstatus' => filled($this->civil_status) ? $this->civil_status : null,
+                'birthdate' => $this->birthdate,
+                'occupation' => $this->occupation,
+                'employment_type_id' => $this->employment_type_id ?: null,
+                'member_type_id' => $this->member_type_id ?: null,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Update failed', ['error' => $e->getMessage()]);
+
+            $this->dispatch('swal-close');
+            $this->dispatch('validation-error', title: 'Error', html: 'Failed to update member.');
 
             return;
         }

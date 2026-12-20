@@ -88,13 +88,50 @@ class Members extends Component
 
 
     /**
+     * Roles that see all members and can use the branch filter dropdown:
+     * Super Admin (1) and Admin (4).
+     */
+    private const ALL_BRANCHES_ROLES = [1, 4];
+
+    /**
+     * Branch the logged-in user is locked to, or null when the user can
+     * see every branch. Only Super Admin and Admin see all members and the
+     * branch filter. Every other role sees only their own branch.
+     */
+    private function lockedBranchId(): ?int
+    {
+        $user = Auth::user();
+
+        if (! $user) {
+            return -1;
+        }
+
+        if (in_array((int) $user->RoleID, self::ALL_BRANCHES_ROLES, true)) {
+            return null;
+        }
+
+        $branchId = (int) $user->BranchID;
+
+        // No branch set on the account: show nothing.
+        return $branchId > 0 ? $branchId : -1;
+    }
+
+    public function isBranchFilterLocked(): bool
+    {
+        return $this->lockedBranchId() !== null;
+    }
+
+    /**
      * Base query for every member lookup in this component.
      * This is the security boundary — it does NOT depend on the dropdown.
      */
     private function scopedMembers()
     {
         return User::query()
-            ->where('RoleID', 8);
+            ->where('RoleID', 8)
+            ->when($this->lockedBranchId() !== null, function ($query) {
+                $query->where('users.BranchID', $this->lockedBranchId());
+            });
     }
 
     /**
@@ -230,8 +267,18 @@ $totalMembersActivated = $this->scopedMembers()
     ->where('status', 'Active')
     ->count();
 
+// Locked office users only see their own branch everywhere.
+        $lockedBranchId = $this->lockedBranchId();
+
+        if ($lockedBranchId !== null) {
+            $this->branchFilter = 'all';
+        }
+
 // Total members per branch, separated by activation status (RoleID 8 only)
 $branchMemberCounts = DB::table('branches')
+    ->when($lockedBranchId !== null, function ($query) use ($lockedBranchId) {
+        $query->where('branches.BranchID', $lockedBranchId);
+    })
     ->leftJoin('users', function ($join) {
         $join->on('branches.BranchID', '=', 'users.BranchID')
             ->where('users.RoleID', 8);
@@ -271,7 +318,10 @@ $branchMemberCounts = DB::table('branches')
                             ->orderByDesc('ah.created_at')
                             ->limit(1),
                     ])
-                ->when($this->branchFilter !== 'all', function ($query) {
+                ->when($lockedBranchId !== null, function ($query) use ($lockedBranchId) {
+                    $query->where('users.BranchID', $lockedBranchId);
+                })
+                ->when($lockedBranchId === null && $this->branchFilter !== 'all', function ($query) {
                     $query->where('users.BranchID', $this->branchFilter);
                 })
             ->withExists([
@@ -353,13 +403,22 @@ $branchMemberCounts = DB::table('branches')
             'withdrawalWindow' => $this->withdrawalWindow(),
             'isSatelliteApplicationActive' => $isSatelliteApplicationActive,
             'branches' => DB::table('branches')
+                ->when($lockedBranchId !== null, function ($query) use ($lockedBranchId) {
+                    $query->where('BranchID', $lockedBranchId);
+                })
                 ->orderBy('branchName')
                 ->get(),
+            'branchFilterLocked' => $lockedBranchId !== null,
+            'officeEditOnly' => in_array((int) Auth::user()?->RoleID, ApplicationModal::PERSONAL_ONLY_ROLES, true),
         ]);
     }
 
     public function updatedBranchFilter(): void
     {
+        if ($this->lockedBranchId() !== null) {
+            $this->branchFilter = 'all';
+        }
+
         $this->resetPage();
     }
 
@@ -1320,6 +1379,7 @@ $branchMemberCounts = DB::table('branches')
     public function resetTable(): void
     {
         $this->search = '';
+        $this->branchFilter = 'all';
         $this->summaryFilter = 'all';
         $this->statusFilter = 'all';
         $this->dateRange = '';           // Clear month filter

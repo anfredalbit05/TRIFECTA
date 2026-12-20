@@ -138,7 +138,7 @@
                         </div>
 
                         {{-- POLICY (edit mode with approved activation only) --}}
-                        @if ($isEditMode && $activationId)
+                        @if ($isEditMode && $activationId && ! $this->isPersonalInfoOnly())
                             <div class="space-y-4">
                                 {!! $head('Policy Information', 'Membership policy details and expiration information.') !!}
 
@@ -210,6 +210,7 @@
                         @endif
 
                         {{-- ADDRESS --}}
+                        @unless ($this->isPersonalInfoOnly())
                         <div class="space-y-4">
                             {!! $head('Address & Location', "Provide the applicant's complete address and location.") !!}
 
@@ -240,6 +241,7 @@
                                 </div>
                             </div>
                         </div>
+                        @endunless
                     </div>
 
                     @unless ($isEditMode)
@@ -289,6 +291,7 @@
                     @endunless
 
                     {{-- ========== STEP 3: ACCOUNT & SECURITY ========== --}}
+                    @unless ($this->isPersonalInfoOnly())
                     <div x-show="$wire.isEditMode || $wire.step === 3" x-cloak class="space-y-7">
                         <div class="space-y-4">
                             {!! $head('Account & Security Information', 'Account credentials and contact information.') !!}
@@ -335,6 +338,7 @@
                             </div>
                         @endunless
                     </div>
+                    @endunless
                 </div>
 
                 {{-- FOOTER --}}

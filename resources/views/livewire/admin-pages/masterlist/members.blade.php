@@ -158,7 +158,8 @@
         {{-- FILTERS AND REFRESH --}}
         <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-end">
 
-            {{-- BRANCH FILTER --}}
+            {{-- BRANCH FILTER (only visible when the user can see every branch) --}}
+            @if (! $branchFilterLocked)
             <select
                 wire:model.live="branchFilter"
                 title="Filter by branch"
@@ -175,6 +176,7 @@
                     </option>
                 @endforeach
             </select>
+            @endif
 
             {{-- STATUS FILTER --}}
             <select
@@ -392,7 +394,7 @@
 
 
                                         {{-- PASSWORD --}}
-                                        @if ($this->canUpdate)
+                                        @if ($this->canUpdate && ! $officeEditOnly)
 
                                             <x-action-btn icon="key" tone="key"
                                                 wire:click="promptMemberPasswordReset({{ $member->UserID }})"
@@ -401,7 +403,7 @@
                                         @endif
 
                                         {{-- BENEFICIARIES (same icon button as the Satellite Members table) --}}
-                                        @if ($this->canUpdate)
+                                        @if ($this->canUpdate && ! $officeEditOnly)
 
                                             <x-action-btn icon="access" tone="access"
                                                 wire:click="openBeneficiaries({{ $member->UserID }})"
@@ -418,7 +420,7 @@
                                         @if (false && $isSatelliteApplicationActive)
                                         @endif
 
-                                        @if($isWithdrawalActive)
+                                        @if($isWithdrawalActive && ! $officeEditOnly)
 
                                             @if ($this->canCreate)
 
@@ -438,7 +440,7 @@
                                             @endif
 
                                         {{-- STATUS --}}
-                                        @if ($this->canCreate)
+                                        @if ($this->canCreate && ! $officeEditOnly)
 
                                             @if ($member->isFree)
 
