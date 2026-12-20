@@ -103,9 +103,8 @@
                     <th class="au-th">Birthday</th>
                     <th class="au-th">Status</th>
                     <th class="au-th">Role ID</th>
-                    @if ($this->canRead || $this->canUpdate)
-                        <th class="au-th-center">Actions</th>
-                    @endif
+                    <th class="au-th-center">Actions</th>
+
                 </tr>
             </thead>
             <tbody class="au-tbody">
@@ -130,32 +129,23 @@
                             @endif
                         </td>
                         <td class="au-td">{{ $user->RoleID }}</td>
-
-
                             <td class="au-td">
                                 <div class="au-actions">
 
+                                    <x-action-btn icon="view" tone="view"
+                                        wire:click="viewUser({{ $user->UserID }})"
+                                        title="View" />
 
-                                        <x-action-btn icon="view" tone="view"
-                                            wire:click="viewUser({{ $user->UserID }})"
-                                            title="View" />
+                                    <x-action-btn icon="edit" tone="edit"
+                                        wire:click="editUser({{ $user->UserID }})"
+                                        title="Edit" />
 
-
-
-                                        <x-action-btn icon="edit" tone="edit"
-                                            wire:click="editUser({{ $user->UserID }})"
-                                            title="Edit" />
-
-
-
-                                        <x-action-btn icon="key" tone="key"
-                                            wire:click="promptUserPasswordReset({{ $user->UserID }})"
-                                            title="Set New Password" />
-
+                                    <x-action-btn icon="key" tone="key"
+                                        wire:click="promptUserPasswordReset({{ $user->UserID }})"
+                                        title="Set New Password" />
 
                                 </div>
                             </td>
-                        @endif
                     </tr>
                 @empty
                     <tr>
